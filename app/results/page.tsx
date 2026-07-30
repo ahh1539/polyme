@@ -31,7 +31,7 @@ export default function ResultsPage() {
   }
 
   return (
-    <main className="min-h-full bg-[radial-gradient(ellipse_at_top,_#fff7d6_0%,_#e8f6ff_45%,_#ffe8ef_100%)] px-4 py-10 sm:py-14">
+    <main className="min-h-screen bg-[radial-gradient(ellipse_at_top,_#fff7d6_0%,_#e8f6ff_45%,_#ffe8ef_100%)] px-4 py-10 sm:py-14">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 lg:flex-row lg:items-start">
         <div className="min-w-0 flex-1">
           <ResultsScoreboard result={lastResult} />

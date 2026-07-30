@@ -2,9 +2,45 @@
 
 import { useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
-import type { Group } from 'three';
+import type { Group, Mesh, MeshStandardMaterial } from 'three';
 import { avatarToMeshParams } from '@/lib/avatar';
 import type { HairStyle, MeshParams, QuickStats } from '@/lib/avatar';
+
+/** Minecraft-style red overlay — drives emissive on every body part. */
+function applyHurtFlash(
+  root: Group | null,
+  amount: number,
+  last: MutableRefObject<number>,
+) {
+  if (!root) return;
+  if (Math.abs(amount - last.current) < 0.02) return;
+  last.current = amount;
+  const on = amount > 0.01;
+  root.traverse((obj) => {
+    const mesh = obj as Mesh;
+    if (!mesh.isMesh) return;
+    const mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+    for (const raw of mats) {
+      const mat = raw as MeshStandardMaterial | undefined;
+      if (!mat || !('emissive' in mat) || !mat.emissive) continue;
+      if (on) {
+        mat.emissive.setRGB(1, 0.08, 0.08);
+        mat.emissiveIntensity = 0.55 + amount * 2.4;
+      } else if (mesh.userData?.polyCrown) {
+        mat.emissive.setHex(0xf4c430);
+        mat.emissiveIntensity = 0.75;
+      } else {
+        mat.emissive.setRGB(0, 0, 0);
+        mat.emissiveIntensity = 0;
+      }
+    }
+  });
+}
+
+function hurtFlashAmount(hit: number, _ko: number) {
+  // Minecraft-style: brief red on the hit only — not while lying dead.
+  return Math.min(1, Math.max(0, hit));
+}
 
 export type VoxelMiniFigColors = {
   skin: string;
@@ -57,6 +93,8 @@ type SharedProps = {
   motionRef?: MutableRefObject<VoxelMotionSample>;
   /** Per-frame attack/hit/ko from BattleUnits (preferred over pulse props). */
   juiceRef?: MutableRefObject<VoxelJuiceSample>;
+  /** Written every frame with the rendered facing (rotation.y), for FP camera use. */
+  headingRef?: MutableRefObject<number>;
   /** Shadow casting — disable in battle for army-scale perf. */
   castShadow?: boolean;
   /** Explicit anim overrides (creator / tests). */
@@ -119,6 +157,7 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
     vz = 0,
     motionRef,
     juiceRef,
+    headingRef,
     castShadow = true,
     anim,
   } = props;
@@ -146,6 +185,7 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
   const rightArm = useRef<Group>(null);
   const phase = useRef(0);
   const yaw = useRef(anim?.moveYaw ?? 0);
+  const lastHurt = useRef(-1);
 
   useFrame((_, dt) => {
     const juice = juiceRef?.current;
@@ -186,6 +226,7 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
         yaw.current,
         Math.min(1, dt * 10),
       );
+      if (headingRef) headingRef.current = root.current.rotation.y;
       const hitRecoil = hit * 0.35;
       root.current.rotation.x =
         ko * Math.PI * 0.5 - hitRecoil + mesh.postureLean * 0.15;
@@ -227,13 +268,12 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
     if (rightArm.current) {
       rightArm.current.rotation.x = armSwing + attack * 0.85;
     }
+
+    applyHurtFlash(root.current, hurtFlashAmount(hit, ko), lastHurt);
   });
 
   const outfit = colors.teamTint ?? colors.outfit;
   const pants = shade(outfit, -40);
-  // Static emissive from props (creator). Battle uses juiceRef transforms only.
-  const emissive = hitFlash > 0.01 ? '#ffffff' : '#000000';
-  const emissiveIntensity = hitFlash * 1.4;
 
   const legH = 0.38 * mesh.legsY;
   const torsoH = 0.42 * mesh.torsoY;
@@ -273,12 +313,7 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
           {/* Torso */}
           <mesh position={[0, legH + torsoH * 0.5, 0]} castShadow={castShadow}>
             <boxGeometry args={[torsoW, torsoH, torsoD]} />
-            <meshStandardMaterial
-              color={outfit}
-              emissive={emissive}
-              emissiveIntensity={emissiveIntensity}
-              roughness={0.5}
-            />
+            <meshStandardMaterial color={outfit} roughness={0.5} />
           </mesh>
 
           {/* Arms */}
@@ -304,11 +339,7 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
           {/* Oversized head */}
           <mesh position={[0, headY, 0]} castShadow={castShadow}>
             <boxGeometry args={[headS, headS, headS * 0.9]} />
-            <meshStandardMaterial
-              color={colors.skin}
-              emissive={emissive}
-              emissiveIntensity={emissiveIntensity * 0.6}
-            />
+            <meshStandardMaterial color={colors.skin} />
           </mesh>
 
           {/* Eyes */}
@@ -452,19 +483,31 @@ function Crown({ y, castShadow = true }: { y: number; castShadow?: boolean }) {
   );
   return (
     <group position={[0, y, 0]}>
-      <mesh castShadow={castShadow}>
+      <mesh castShadow={castShadow} userData={{ polyCrown: true }}>
         <boxGeometry args={[0.48, 0.14, 0.4]} />
         {mat}
       </mesh>
-      <mesh position={[-0.14, 0.14, 0]} castShadow={castShadow}>
+      <mesh
+        position={[-0.14, 0.14, 0]}
+        castShadow={castShadow}
+        userData={{ polyCrown: true }}
+      >
         <boxGeometry args={[0.12, 0.2, 0.12]} />
         {mat}
       </mesh>
-      <mesh position={[0, 0.2, 0]} castShadow={castShadow}>
+      <mesh
+        position={[0, 0.2, 0]}
+        castShadow={castShadow}
+        userData={{ polyCrown: true }}
+      >
         <boxGeometry args={[0.12, 0.26, 0.12]} />
         {mat}
       </mesh>
-      <mesh position={[0.14, 0.14, 0]} castShadow={castShadow}>
+      <mesh
+        position={[0.14, 0.14, 0]}
+        castShadow={castShadow}
+        userData={{ polyCrown: true }}
+      >
         <boxGeometry args={[0.12, 0.2, 0.12]} />
         {mat}
       </mesh>
@@ -508,6 +551,7 @@ export function VoxelEnemyMesh({
   const rightLimb = useRef<Group>(null);
   const phase = useRef(0);
   const yaw = useRef(anim?.moveYaw ?? 0);
+  const lastHurt = useRef(-1);
 
   const blueprint = enemyBody(kind);
   const mode = blueprint.animMode;
@@ -585,10 +629,9 @@ export function VoxelEnemyMesh({
       if (rightLimb.current)
         rightLimb.current.rotation.x = -swing * 0.35 + attack * 0.5;
     }
-  });
 
-  const emissive = hitFlash > 0.01 ? '#ffffff' : '#000000';
-  const ei = hitFlash * 1.5;
+    applyHurtFlash(root.current, hurtFlashAmount(hit, ko), lastHurt);
+  });
 
   return (
     <group ref={root}>
@@ -596,22 +639,14 @@ export function VoxelEnemyMesh({
         {blueprint.staticParts.map((p, i) => (
           <mesh key={`s${i}`} position={p.pos} castShadow={castShadow}>
             <boxGeometry args={p.size} />
-            <meshStandardMaterial
-              color={p.color}
-              emissive={emissive}
-              emissiveIntensity={ei}
-            />
+            <meshStandardMaterial color={p.color} />
           </mesh>
         ))}
         <group ref={leftLimb} position={blueprint.leftAnchor}>
           {blueprint.leftParts.map((p, i) => (
             <mesh key={`l${i}`} position={p.pos} castShadow={castShadow}>
               <boxGeometry args={p.size} />
-              <meshStandardMaterial
-                color={p.color}
-                emissive={emissive}
-                emissiveIntensity={ei}
-              />
+              <meshStandardMaterial color={p.color} />
             </mesh>
           ))}
         </group>
@@ -619,11 +654,7 @@ export function VoxelEnemyMesh({
           {blueprint.rightParts.map((p, i) => (
             <mesh key={`r${i}`} position={p.pos} castShadow={castShadow}>
               <boxGeometry args={p.size} />
-              <meshStandardMaterial
-                color={p.color}
-                emissive={emissive}
-                emissiveIntensity={ei}
-              />
+              <meshStandardMaterial color={p.color} />
             </mesh>
           ))}
         </group>

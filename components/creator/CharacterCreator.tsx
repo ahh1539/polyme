@@ -5,6 +5,7 @@ import { AdvancedStatsPanel } from '@/components/creator/AdvancedStatsPanel';
 import { CreatorPreview } from '@/components/creator/CreatorPreview';
 import { MeLODial } from '@/components/creator/MeLODial';
 import { QuickStatsPanel } from '@/components/creator/QuickStatsPanel';
+import { SavedCharactersPanel } from '@/components/creator/SavedCharactersPanel';
 import { useAvatarStore } from '@/lib/store/avatar-store';
 
 export type CharacterCreatorProps = {
@@ -40,6 +41,7 @@ export function CharacterCreator({
       <section className="space-y-5 rounded-[1.75rem] border-[4px] border-[var(--poly-ink)] bg-white/85 p-5 shadow-[6px_6px_0_var(--poly-ink)] backdrop-blur-sm sm:p-6">
         <QuickStatsPanel />
         <AdvancedStatsPanel />
+        <SavedCharactersPanel />
 
         <div className="flex flex-col gap-3 border-t-[3px] border-dashed border-[var(--poly-ink)]/25 pt-5 sm:flex-row sm:items-center sm:justify-between">
           <button

@@ -16,6 +16,7 @@ type AvatarState = {
   config: AvatarConfig;
   setQuick: (partial: Partial<QuickStats>) => void;
   setAdvanced: (partial: Partial<AdvancedStats>) => void;
+  setConfig: (config: AvatarConfig) => void;
   randomize: () => void;
   reset: () => void;
 };
@@ -67,6 +68,8 @@ export const useAvatarStore = create<AvatarState>()(
             },
           },
         })),
+
+      setConfig: (config) => set({ config }),
 
       randomize: () => set({ config: randomizeAvatarConfig() }),
 

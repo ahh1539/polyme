@@ -48,13 +48,23 @@ type VisualUnit = {
   attackPulse: number
   hitFlash: number
   koFall: number
+  /** Seconds since death — used to despawn corpses. */
+  corpseAge: number
   isPlayerControlled?: boolean
+  heading: number
 }
 
 export type VisualSyncInfo = {
   livingPlayer: number
   livingEnemy: number
-  units: { id: string; x: number; z: number; alive: boolean; team: string }[]
+  units: {
+    id: string
+    x: number
+    z: number
+    alive: boolean
+    team: string
+    heading: number
+  }[]
 }
 
 type BattleUnitsProps = {
@@ -71,6 +81,8 @@ type BattleUnitsProps = {
   meshParams?: MeshParams
   cloneColors?: { skin: string; outfit: string; hair: string }
   controlledUnitId?: string | null
+  /** Hide the controlled unit's own mesh (first-person view). */
+  firstPerson?: boolean
   onEventCue?: (type: EventCue) => void
   /** Living-count HUD only — fired when counts change, not every frame. */
   onVisualSync?: (info: VisualSyncInfo) => void
@@ -78,6 +90,21 @@ type BattleUnitsProps = {
 
 const FOLLOW_RATE = 14
 const TEAM_PLAYER_TINT = '#3a86ff'
+/** How long dead bodies stay before vanishing (includes KO tumble). */
+const CORPSE_LIFETIME = 2
+/** Fade-out window at the end of CORPSE_LIFETIME. */
+const CORPSE_FADE = 0.35
+/** Render scale applied to player clones — used by the FP camera for eye-height. */
+export const CLONE_RENDER_SCALE = 0.85
+export const DEFAULT_BATTLE_MESH: MeshParams = {
+  legsY: 1,
+  torsoY: 1,
+  torsoXZ: 1,
+  limbThickness: 1,
+  headScale: 1,
+  postureLean: 0,
+  idleBobAmp: 0.04,
+}
 
 function emptyMap() {
   return new Map<string, VisualUnit>()
@@ -102,6 +129,8 @@ function applySpawn(map: Map<string, VisualUnit>, p: SpawnPayload) {
     attackPulse: 0,
     hitFlash: 0,
     koFall: 0,
+    corpseAge: 0,
+    heading: 0,
   })
 }
 
@@ -196,10 +225,12 @@ export function BattleUnits({
   meshParams,
   cloneColors,
   controlledUnitId,
+  firstPerson,
   onEventCue,
   onVisualSync,
 }: BattleUnitsProps) {
   const visuals = useRef(emptyMap())
+  const despawnedIds = useRef(new Set<string>())
   const lastEventIndex = useRef(-1)
   const cue = useRef(onEventCue)
   cue.current = onEventCue
@@ -213,17 +244,7 @@ export function BattleUnits({
   const syncUnitsBuf = useRef<VisualSyncInfo['units']>([])
 
   const mesh = useMemo(
-    () =>
-      meshParams ??
-      ({
-        legsY: 1,
-        torsoY: 1,
-        torsoXZ: 1,
-        limbThickness: 1,
-        headScale: 1,
-        postureLean: 0,
-        idleBobAmp: 0.04,
-      } satisfies MeshParams),
+    () => meshParams ?? DEFAULT_BATTLE_MESH,
     [meshParams],
   )
 
@@ -239,6 +260,7 @@ export function BattleUnits({
     if (liveMode) {
       if (!wasLive.current) {
         visuals.current = emptyMap()
+        despawnedIds.current.clear()
         lastEventIndex.current = -1
         setUnitIds([])
         lastLiving.current = { player: -1, enemy: -1 }
@@ -248,6 +270,7 @@ export function BattleUnits({
     }
     wasLive.current = false
     visuals.current = emptyMap()
+    despawnedIds.current.clear()
     lastEventIndex.current = -1
     setUnitIds([])
     lastLiving.current = { player: -1, enemy: -1 }
@@ -277,6 +300,13 @@ export function BattleUnits({
         seen.add(u.id)
         let v = map.get(u.id)
         if (!v) {
+          // Sim keeps corpses forever — don't resurrect ones we already despawned,
+          // and skip units that were already dead the first time we saw them.
+          if (!u.alive) {
+            despawnedIds.current.add(u.id)
+            continue
+          }
+          despawnedIds.current.delete(u.id)
           map.set(u.id, {
             id: u.id,
             team: u.team,
@@ -291,11 +321,13 @@ export function BattleUnits({
             moveT: 1,
             hp: u.hp,
             maxHp: u.maxHp,
-            alive: u.alive,
+            alive: true,
             attackPulse: 0,
             hitFlash: 0,
-            koFall: u.alive ? 0 : 1,
+            koFall: 0,
+            corpseAge: 0,
             isPlayerControlled: u.isPlayerControlled,
+            heading: 0,
           })
           idsDirty = true
         } else {
@@ -316,6 +348,8 @@ export function BattleUnits({
             v.koFall = Math.min(1, v.koFall + dt * 2.4)
           } else {
             v.alive = true
+            v.corpseAge = 0
+            despawnedIds.current.delete(u.id)
           }
         }
       }
@@ -359,9 +393,19 @@ export function BattleUnits({
       }
     }
 
-    for (const v of map.values()) {
+    for (const [id, v] of [...map.entries()]) {
       v.attackPulse = Math.max(0, v.attackPulse - dt * 4)
       v.hitFlash = Math.max(0, v.hitFlash - dt * 3.5)
+      if (!v.alive) {
+        v.corpseAge += dt
+        if (v.corpseAge >= CORPSE_LIFETIME) {
+          map.delete(id)
+          despawnedIds.current.add(id)
+          idsDirty = true
+        }
+      } else {
+        v.corpseAge = 0
+      }
     }
 
     if (idsDirty) refreshIds()
@@ -384,6 +428,7 @@ export function BattleUnits({
           slot.z = v.z
           slot.alive = v.alive
           slot.team = v.team
+          slot.heading = v.heading
         } else {
           buf[i] = {
             id: v.id,
@@ -391,6 +436,7 @@ export function BattleUnits({
             z: v.z,
             alive: v.alive,
             team: v.team,
+            heading: v.heading,
           }
         }
         i++
@@ -430,6 +476,7 @@ export function BattleUnits({
           mesh={mesh}
           colors={colors}
           controlledUnitId={controlledUnitId}
+          firstPerson={firstPerson}
         />
       ))}
     </group>
@@ -442,12 +489,14 @@ function UnitMesh({
   mesh,
   colors,
   controlledUnitId,
+  firstPerson,
 }: {
   id: string
   visuals: MutableRefObject<Map<string, VisualUnit>>
   mesh: MeshParams
   colors: { skin: string; outfit: string; hair: string }
   controlledUnitId?: string | null
+  firstPerson?: boolean
 }) {
   const ref = useRef<Group>(null)
   const prevXZ = useRef({ x: 0, z: 0, primed: false })
@@ -455,6 +504,8 @@ function UnitMesh({
   const motionRef = useRef<VoxelMotionSample>({ moving: false, vx: 0, vz: 0 })
   /** Attack / hit / KO — meshes read this in useFrame (no setState). */
   const juiceRef = useRef<VoxelJuiceSample>({ attack: 0, hit: 0, ko: 0 })
+  /** Rendered facing (rotation.y), written by VoxelMiniFig — used by the FP camera. */
+  const headingRef = useRef(0)
   const crownRef = useRef(false)
 
   // Stable mesh identity — set once when the unit appears in the visuals map.
@@ -465,11 +516,22 @@ function UnitMesh({
   }))
   // Crown flips only on control handoff — rare setState OK.
   const [crown, setCrown] = useState(false)
+  const isClone = meta.team === 'player' || meta.kind === 'clone'
+  const hideForFirstPerson = Boolean(firstPerson && controlledUnitId === id)
 
   useFrame((_, dt) => {
     const v = visuals.current.get(id)
     if (!v || !ref.current) return
     ref.current.position.set(v.x, 0, v.z)
+
+    // Shrink away in the last beat before despawn.
+    const fadeStart = CORPSE_LIFETIME - CORPSE_FADE
+    let scale = 1
+    if (!v.alive && v.corpseAge > fadeStart) {
+      scale = Math.max(0, 1 - (v.corpseAge - fadeStart) / CORPSE_FADE)
+    }
+    ref.current.scale.setScalar(scale)
+    ref.current.visible = scale > 0.02 && !hideForFirstPerson
 
     let vx = 0
     let vz = 0
@@ -501,6 +563,8 @@ function UnitMesh({
     juiceRef.current.hit = v.hitFlash
     juiceRef.current.ko = v.koFall
 
+    v.heading = headingRef.current
+
     const nextCrown =
       controlledUnitId === id ||
       Boolean(v.isPlayerControlled && controlledUnitId === id)
@@ -510,10 +574,8 @@ function UnitMesh({
     }
   })
 
-  const isClone = meta.team === 'player' || meta.kind === 'clone'
-
   return (
-    <group ref={ref}>
+    <group ref={ref} visible={!hideForFirstPerson}>
       {isClone ? (
         <VoxelMiniFig
           mesh={mesh}
@@ -526,8 +588,9 @@ function UnitMesh({
           showCrown={crown}
           motionRef={motionRef}
           juiceRef={juiceRef}
+          headingRef={headingRef}
           castShadow={false}
-          scale={0.85}
+          scale={CLONE_RENDER_SCALE}
         />
       ) : (
         <VoxelEnemyMesh

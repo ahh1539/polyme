@@ -48,8 +48,15 @@ export default function BattlePage() {
   const [livingEnemy, setLivingEnemy] = useState(0)
   const [controlledId, setControlledId] = useState<string | null>(null)
   const [controlling, setControlling] = useState(false)
+  const [firstPerson, setFirstPerson] = useState(false)
   const controlledIdRef = useRef<string | null>(null)
   controlledIdRef.current = controlledId
+
+  // Reset FP preference when control is lost entirely — hand-off to a new
+  // clone keeps `controlling` true, so this only fires when it truly ends.
+  useEffect(() => {
+    if (!controlling) setFirstPerson(false)
+  }, [controlling])
   /** Hybrid spawn gate only — units stream via liveUnitsRef (no per-frame setState). */
   const [liveReady, setLiveReady] = useState(false)
   const [liveEvents, setLiveEvents] = useState<BattleEvent[]>([])
@@ -450,6 +457,7 @@ export default function BattlePage() {
         }
         controlledUnitId={controlling ? controlledId : null}
         followControlled={controlling}
+        firstPerson={firstPerson}
         meshParams={meshParams}
         cloneColors={cloneColors}
         onEventCue={onEventCue}
@@ -470,6 +478,8 @@ export default function BattlePage() {
         showTakeWheel={battleMode === 'hybrid'}
         onTakeWheel={takeWheel}
         controlling={controlling}
+        firstPerson={firstPerson}
+        onToggleFirstPerson={() => setFirstPerson((f) => !f)}
         modeLabel={
           battleMode === 'auto'
             ? 'Auto replay'

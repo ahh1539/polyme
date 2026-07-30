@@ -12,6 +12,8 @@ type BattleHUDProps = {
   showTakeWheel?: boolean
   onTakeWheel?: () => void
   controlling?: boolean
+  firstPerson?: boolean
+  onToggleFirstPerson?: () => void
   modeLabel?: string
 }
 
@@ -27,6 +29,8 @@ export function BattleHUD({
   showTakeWheel = false,
   onTakeWheel,
   controlling = false,
+  firstPerson = false,
+  onToggleFirstPerson,
   modeLabel,
 }: BattleHUDProps) {
   const oddsPct =
@@ -101,11 +105,25 @@ export function BattleHUD({
 
         {showTakeWheel ? (
           controlling ? (
-            <div className="pointer-events-auto rounded-xl bg-amber-400 px-5 py-3 text-sm font-semibold text-black shadow-lg ring-2 ring-amber-200">
-              <p>You&apos;re in control</p>
-              <p className="mt-0.5 text-xs font-medium text-black/70">
-                WASD move · Space attack
-              </p>
+            <div className="pointer-events-auto flex items-center gap-2">
+              <div className="rounded-xl bg-amber-400 px-5 py-3 text-sm font-semibold text-black shadow-lg ring-2 ring-amber-200">
+                <p>You&apos;re in control</p>
+                <p className="mt-0.5 text-xs font-medium text-black/70">
+                  WASD move · Space attack
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleFirstPerson}
+                aria-pressed={firstPerson}
+                className={`rounded-xl px-4 py-3 text-sm font-semibold shadow-lg backdrop-blur-sm transition ${
+                  firstPerson
+                    ? 'bg-sky-400 text-black ring-2 ring-sky-200'
+                    : 'bg-black/55 text-white hover:bg-black/70'
+                }`}
+              >
+                {firstPerson ? 'First-Person: On' : 'First-Person'}
+              </button>
             </div>
           ) : (
             <button

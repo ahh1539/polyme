@@ -115,3 +115,22 @@ body {
 .poly-fade-up {
   animation: poly-fade-up 0.7s ease-out both;
 }
+
+@keyframes poly-cta-pulse {
+  0%,
+  100% {
+    box-shadow: 5px 5px 0 var(--poly-ink);
+  }
+  50% {
+    box-shadow: 7px 7px 0 var(--poly-ink);
+  }
+}
+
+.poly-cta-pulse {
+  animation: poly-cta-pulse 2.4s ease-in-out infinite;
+}
+
+.poly-cta-pulse:hover,
+.poly-cta-pulse:active {
+  animation: none;
+}

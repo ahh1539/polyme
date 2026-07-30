@@ -2,11 +2,13 @@
 
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import { Suspense, useRef, type MutableRefObject } from 'react'
+import { Suspense, useEffect, useRef, type MutableRefObject } from 'react'
 import * as THREE from 'three'
 import { ArenaScene } from '@/components/arenas/ArenaScene'
 import {
   BattleUnits,
+  CLONE_RENDER_SCALE,
+  DEFAULT_BATTLE_MESH,
   type EventCue,
   type VisualSyncInfo,
 } from '@/components/battle/BattleUnits'
@@ -25,6 +27,7 @@ export type BattleCanvasProps = {
   playbackTickRef?: MutableRefObject<number>
   controlledUnitId?: string | null
   followControlled?: boolean
+  firstPerson?: boolean
   meshParams?: MeshParams
   cloneColors?: { skin: string; outfit: string; hair: string }
   onEventCue?: (type: EventCue) => void
@@ -68,6 +71,65 @@ function FollowCamera({
   return null
 }
 
+const FP_FOV = 70
+
+function FirstPersonCamera({
+  controlledUnitId,
+  syncRef,
+  meshParams,
+}: {
+  controlledUnitId?: string | null
+  syncRef: React.MutableRefObject<VisualSyncInfo | null>
+  meshParams?: MeshParams
+}) {
+  const { camera } = useThree()
+  const lookTarget = useRef(new THREE.Vector3())
+
+  useEffect(() => {
+    const cam = camera as THREE.PerspectiveCamera
+    const prevFov = cam.fov
+    cam.fov = FP_FOV
+    cam.updateProjectionMatrix()
+    return () => {
+      // Runs before OrbitControls' mount effect in the same commit, so it
+      // captures a sane third-person baseline instead of clamping to minDistance.
+      const u = controlledUnitId
+        ? syncRef.current?.units.find((x) => x.id === controlledUnitId)
+        : null
+      if (u) {
+        camera.position.set(u.x + 14, 16, u.z + 14)
+        camera.lookAt(u.x, 0.5, u.z)
+      }
+      cam.fov = prevFov
+      cam.updateProjectionMatrix()
+    }
+  }, [camera, controlledUnitId, syncRef])
+
+  useFrame(() => {
+    if (!controlledUnitId || !syncRef.current) return
+    const u = syncRef.current.units.find(
+      (x) => x.id === controlledUnitId && x.alive,
+    )
+    if (!u) return
+
+    const mesh = meshParams ?? DEFAULT_BATTLE_MESH
+    const legH = 0.38 * mesh.legsY
+    const torsoH = 0.42 * mesh.torsoY
+    const headS = 0.28 * mesh.headScale
+    const eyeY = (legH + torsoH + headS * 0.55) * CLONE_RENDER_SCALE
+
+    camera.position.set(u.x, eyeY, u.z)
+    lookTarget.current.set(
+      u.x + Math.sin(u.heading),
+      eyeY,
+      u.z + Math.cos(u.heading),
+    )
+    camera.lookAt(lookTarget.current)
+  })
+
+  return null
+}
+
 function SceneInner(props: BattleCanvasProps) {
   const {
     arenaId,
@@ -79,6 +141,7 @@ function SceneInner(props: BattleCanvasProps) {
     playbackTickRef,
     controlledUnitId,
     followControlled,
+    firstPerson,
     meshParams,
     cloneColors,
     onEventCue,
@@ -100,23 +163,34 @@ function SceneInner(props: BattleCanvasProps) {
         meshParams={meshParams}
         cloneColors={cloneColors}
         controlledUnitId={controlledUnitId}
+        firstPerson={firstPerson}
         onEventCue={onEventCue}
         onVisualSync={onVisualSync}
       />
-      <OrbitControls
-        makeDefault
-        enablePan
-        maxPolarAngle={Math.PI / 2.15}
-        minPolarAngle={0.35}
-        minDistance={12}
-        maxDistance={55}
-        target={[0, 0, 0]}
-      />
-      <FollowCamera
-        controlledUnitId={controlledUnitId}
-        syncRef={syncRef}
-        enabled={Boolean(followControlled && controlledUnitId)}
-      />
+      {firstPerson && controlledUnitId ? (
+        <FirstPersonCamera
+          controlledUnitId={controlledUnitId}
+          syncRef={syncRef}
+          meshParams={meshParams}
+        />
+      ) : (
+        <>
+          <OrbitControls
+            makeDefault
+            enablePan
+            maxPolarAngle={Math.PI / 2.15}
+            minPolarAngle={0.35}
+            minDistance={12}
+            maxDistance={55}
+            target={[0, 0, 0]}
+          />
+          <FollowCamera
+            controlledUnitId={controlledUnitId}
+            syncRef={syncRef}
+            enabled={Boolean(followControlled && controlledUnitId)}
+          />
+        </>
+      )}
     </>
   )
 }

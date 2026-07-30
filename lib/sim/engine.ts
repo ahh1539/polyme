@@ -22,6 +22,12 @@ const MOVE_EVENT_INTERVAL = 1
 const CHAOS_BASE_CHANCE = 0.05
 const BASE_HP = 100
 const STAMINA_HP_SCALE = 1.2
+/** How far a unit can “see” foes for smart targeting (arena units). */
+const VISION_BASE = 8.5
+/** Base ticks to stick on a chosen scrap (~1s at 20 TPS). */
+const COMMIT_BASE_TICKS = 22
+/** Reaction delay when a new foe enters vision. */
+const REACT_BASE_TICKS = 4
 
 type InternalUnit = UnitState & {
   lastMoveEventTick: number
@@ -33,6 +39,28 @@ type InternalUnit = UnitState & {
   retreatTicks: number
   /** Tick when last retreat started — prevents flee spam. */
   lastRetreatTick: number
+  /** Sticky target — finish the scrap before spreadsheet-retargeting. */
+  focusId: string | null
+  focusTicks: number
+  /** Who last hurt me — revenge bias while fresh. */
+  aggroId: string | null
+  aggroTicks: number
+  /** Hesitation after acquiring a new visual target. */
+  reactTicks: number
+  /** Local shock from watching allies drop nearby (0–1, decays). */
+  moraleShock: number
+}
+
+/** Per-unit fighting style baked from attrs + id hash (clones diverge). */
+type Personality = {
+  visionMult: number
+  commitTicks: number
+  revengeWeight: number
+  bossAppetite: number
+  surpriseChance: number
+  fleeHp: number
+  brawler: boolean
+  skirmisher: boolean
 }
 
 /** Per-tick AI scratch — built once so 20v20 stays cheap. */
@@ -158,6 +186,12 @@ function spawnSide(
       damageTakenMult: 1,
       retreatTicks: 0,
       lastRetreatTick: -999,
+      focusId: null,
+      focusTicks: 0,
+      aggroId: null,
+      aggroTicks: 0,
+      reactTicks: 0,
+      moraleShock: 0,
     })
   }
   return units
@@ -189,10 +223,12 @@ function bossForAttacker(unit: InternalUnit, frame: AiFrame): InternalUnit | nul
   return unit.team === 'player' ? frame.enemyBoss : frame.playerBoss
 }
 
-/** Lone / oversized units (goose, door, tank) get focus fire. */
+/** Lone / oversized outliers draw focus fire — not a whole pack of equals. */
 function pickBoss(team: InternalUnit[]): InternalUnit | null {
   if (team.length === 0) return null
+  // Lone goose / door / custom solo → always a boss fight.
   if (team.length === 1) return team[0]!
+
   let best = team[0]!
   let sum = 0
   for (const u of team) {
@@ -200,7 +236,8 @@ function pickBoss(team: InternalUnit[]): InternalUnit | null {
     if (u.maxHp > best.maxHp) best = u
   }
   const avg = sum / team.length
-  if (best.maxHp >= avg * 1.75 || best.maxHp >= 200) return best
+  // True tank vs chaff (e.g. one 400-HP door with 80-HP adds) — not 10×240 gorillas.
+  if (best.maxHp >= avg * 1.75) return best
   return null
 }
 
@@ -230,33 +267,130 @@ function nearestEnemy(unit: InternalUnit, units: InternalUnit[]): InternalUnit |
   return best
 }
 
+/** Fighting style from combat attrs + stable per-id jitter (identical clones diverge). */
+function personalityOf(unit: InternalUnit): Personality {
+  const h = unitIdHash(unit.id)
+  const jitter = (h % 17) - 8
+  const power = unit.attrs.power + jitter * 0.4
+  const speed = unit.attrs.speed - jitter * 0.25
+  const grit = unit.attrs.grit + ((h % 7) - 3)
+  const chaos = unit.attrs.chaos + ((h % 11) - 5)
+  const skirmisher =
+    unit.kind === 'goose' ||
+    unit.kind === 'athlete' ||
+    speed >= 62
+  const brawler = !skirmisher && power >= 56 && speed < 58
+
+  return {
+    visionMult: clamp(0.82 + speed * 0.0035, 0.75, 1.25),
+    commitTicks: Math.round(
+      COMMIT_BASE_TICKS + grit * 0.28 + (brawler ? 8 : 0) - (skirmisher ? 6 : 0),
+    ),
+    revengeWeight: 1.8 + power * 0.035 + (brawler ? 1.2 : 0),
+    bossAppetite: grit >= 58 ? 1.25 : grit < 32 ? 0.45 : 1,
+    surpriseChance: clamp(0.035 + chaos * 0.0011, 0.03, 0.18),
+    fleeHp: clamp(0.32 - grit * 0.0022 + chaos * 0.0006, 0.1, 0.42),
+    brawler,
+    skirmisher,
+  }
+}
+
+function visionRange(unit: InternalUnit, style: Personality): number {
+  return (VISION_BASE + unit.attrs.speed * 0.04) * style.visionMult
+}
+
+/** Allies/foes in a pocket — drives panic vs courage without global omniscience. */
+function localPressure(
+  unit: InternalUnit,
+  frame: AiFrame,
+  radius: number,
+): { allies: number; foes: number } {
+  const allies = unit.team === 'player' ? frame.players : frame.enemies
+  const foes = foesOf(unit, frame)
+  let a = 0
+  let f = 0
+  for (const u of allies) {
+    if (u.id === unit.id || !u.alive) continue
+    if (dist(unit.x, unit.z, u.x, u.z) <= radius) a++
+  }
+  for (const u of foes) {
+    if (dist(unit.x, unit.z, u.x, u.z) <= radius) f++
+  }
+  return { allies: a, foes: f }
+}
+
 /**
- * Score targets: finish low-HP in range, join ally pile-ons, focus bosses.
- * Caps foe scans when teams get large (sample nearest + boss + engaged).
+ * Local vision + sticky scrap + revenge + soft anti-pile.
+ * Personality (from MeLO attrs) and seeded noise keep fights messy and fun.
  */
 function chooseTarget(
   unit: InternalUnit,
   frame: AiFrame,
+  rng: SeededRng,
+  style: Personality,
 ): InternalUnit | null {
   const foes = foesOf(unit, frame)
   if (foes.length === 0) return null
 
+  const vision = visionRange(unit, style)
   const boss = bossForAttacker(unit, frame)
+  const allies = unit.team === 'player' ? frame.players : frame.enemies
+
+  // Honor commitment if focus still alive and in (slightly stretched) vision
+  if (unit.focusTicks > 0 && unit.focusId) {
+    const focused = foes.find((f) => f.id === unit.focusId)
+    if (focused?.alive) {
+      const fd = dist(unit.x, unit.z, focused.x, focused.z)
+      if (fd <= vision * 1.35) {
+        // Break early only for a juicy execute in melee
+        let steal: InternalUnit | null = null
+        for (const f of foes) {
+          if (f.id === focused.id) continue
+          const d = dist(unit.x, unit.z, f.x, f.z)
+          if (d > ATTACK_RANGE * 1.15) continue
+          if (f.hp / Math.max(1, f.maxHp) < 0.22) {
+            steal = f
+            break
+          }
+        }
+        if (!steal) return focused
+        return steal
+      }
+    }
+  }
+
+  const visible = foes.filter(
+    (f) => dist(unit.x, unit.z, f.x, f.z) <= vision,
+  )
+
+  // Nothing in sight — march toward nearest globally, short commitment
+  if (visible.length === 0) {
+    let nearest: InternalUnit | null = null
+    let nearestD = Infinity
+    for (const f of foes) {
+      const d = dist(unit.x, unit.z, f.x, f.z)
+      if (d < nearestD) {
+        nearestD = d
+        nearest = f
+      }
+    }
+    return nearest
+  }
+
   const candidates: InternalUnit[] = []
   const seen = new Set<string>()
-
   const push = (f: InternalUnit | null | undefined) => {
     if (!f || !f.alive || seen.has(f.id)) return
+    if (dist(unit.x, unit.z, f.x, f.z) > vision * 1.05 && f !== boss) return
     seen.add(f.id)
     candidates.push(f)
   }
 
-  // Always consider nearest + in-range wounded (one O(n) pass)
   let nearest: InternalUnit | null = null
   let nearestD = Infinity
   let woundedInRange: InternalUnit | null = null
   let woundedScore = Infinity
-  for (const f of foes) {
+  for (const f of visible) {
     const d = dist(unit.x, unit.z, f.x, f.z)
     if (d < nearestD) {
       nearestD = d
@@ -272,43 +406,48 @@ function chooseTarget(
   }
   push(nearest)
   push(woundedInRange)
-  push(boss)
-
-  // Pack assist: foes allies are already punching
+  if (boss && dist(unit.x, unit.z, boss.x, boss.z) <= vision * 1.2) push(boss)
+  if (unit.aggroTicks > 0 && unit.aggroId) {
+    push(visible.find((f) => f.id === unit.aggroId))
+  }
   for (const id of frame.engagedTargets) {
-    const f = foes.find((x) => x.id === id)
-    push(f)
+    push(visible.find((f) => f.id === id))
   }
+  for (const f of visible) push(f)
 
-  // Extra nearest samples when many foes (cheap surround awareness)
-  if (foes.length > 14) {
-    const stride = Math.max(1, Math.floor(foes.length / 6))
-    const offset = unitIdHash(unit.id) % stride
-    for (let i = offset; i < foes.length; i += stride) {
-      push(foes[i])
-    }
-  } else {
-    for (const f of foes) push(f)
-  }
+  // Chaos surprise: forget the plan, jump whoever’s closest
+  if (nearest && rng.nextFloat() < style.surpriseChance) return nearest
 
   let best: InternalUnit | null = null
   let bestScore = -Infinity
   for (const f of candidates) {
     const d = dist(unit.x, unit.z, f.x, f.z)
     const hpRatio = f.hp / Math.max(1, f.maxHp)
-    let score = -d
+    let score = -d * (style.skirmisher ? 0.85 : style.brawler ? 1.15 : 1)
 
-    // Prefer executing low-HP targets already in/near melee
-    if (d <= ATTACK_RANGE * 1.4) score += (1 - hpRatio) * 10
+    if (d <= ATTACK_RANGE * 1.4) score += (1 - hpRatio) * (style.brawler ? 12 : 9)
 
-    // Bandwagon: allies already committed to this target
-    if (frame.engagedTargets.has(f.id)) score += 4
+    if (frame.engagedTargets.has(f.id)) {
+      score += style.brawler ? 2.2 : 1.4
+    }
 
-    // Boss focus with tiny per-unit scatter so clones don't all lock identically
+    let pile = 0
+    for (const a of allies) {
+      if (a.id === unit.id || !a.alive) continue
+      if (dist(a.x, a.z, f.x, f.z) <= ATTACK_RANGE * 1.6) pile++
+    }
+    if (pile >= 2) score -= (pile - 1) * (style.skirmisher ? 3.4 : 2.6)
+
     if (boss && f.id === boss.id) {
       const scatter = (unitIdHash(unit.id) % 5) * 0.15
-      score += 5.2 - scatter
+      score += (4.2 - scatter) * style.bossAppetite
     }
+
+    if (unit.aggroTicks > 0 && unit.aggroId === f.id) {
+      score += style.revengeWeight
+    }
+
+    score += (rng.nextFloat() - 0.5) * (1.6 + unit.attrs.chaos * 0.02)
 
     if (score > bestScore) {
       bestScore = score
@@ -319,21 +458,17 @@ function chooseTarget(
 }
 
 /** Preferred stand-off: kiters stay near attack edge; tanks walk in. */
-function preferredRange(unit: InternalUnit): number {
-  const spd = unit.attrs.speed
-  if (unit.kind === 'goose' || unit.kind === 'athlete' || spd >= 70) {
+function preferredRange(unit: InternalUnit, style: Personality): number {
+  if (style.skirmisher || unit.kind === 'goose' || unit.kind === 'athlete') {
     return ATTACK_RANGE * 0.95
   }
-  if (spd >= 55) return ATTACK_RANGE * 0.65
+  if (style.brawler) return ATTACK_RANGE * 0.22
+  if (unit.attrs.speed >= 55) return ATTACK_RANGE * 0.65
   return ATTACK_RANGE * 0.3
 }
 
-function isKiter(unit: InternalUnit): boolean {
-  return (
-    unit.kind === 'goose' ||
-    unit.kind === 'athlete' ||
-    unit.attrs.speed >= 70
-  )
+function isKiter(unit: InternalUnit, style: Personality): boolean {
+  return style.skirmisher || unit.kind === 'goose' || unit.kind === 'athlete'
 }
 
 /** Side-offset around target from unit id — pile-ons look like a surround. */
@@ -351,15 +486,31 @@ function flankAnchor(
   }
 }
 
-function tryStartRetreat(ctx: SimContext, unit: InternalUnit): boolean {
+function tryStartRetreat(
+  ctx: SimContext,
+  unit: InternalUnit,
+  style: Personality,
+  frame: AiFrame,
+): boolean {
   if (unit.retreatTicks > 0) return true
   const hpRatio = unit.hp / Math.max(1, unit.maxHp)
-  // Low grit + critical HP → brief chaos/cowardice scamper (readable + funny)
-  if (hpRatio >= 0.25 || unit.attrs.grit >= 40) return false
-  if (ctx.tick - unit.lastRetreatTick < 48) return false
-  unit.retreatTicks = Math.round(
-    8 + (40 - unit.attrs.grit) * 0.3 + unit.attrs.chaos * 0.04,
-  )
+  const { allies, foes } = localPressure(unit, frame, 5.5)
+  const outnumbered = foes >= allies + 2
+  const rattled = unit.moraleShock > 0.45
+
+  // Stubborn brawlers almost never bail; cowards / shocked packs do
+  if (style.brawler && unit.attrs.grit >= 50 && !rattled) return false
+  if (hpRatio >= style.fleeHp && !outnumbered && !rattled) return false
+  if (hpRatio >= 0.55 && unit.attrs.grit >= 55 && !rattled) return false
+  if (ctx.tick - unit.lastRetreatTick < 40) return false
+
+  const panic =
+    6 +
+    (style.fleeHp - hpRatio) * 28 +
+    unit.attrs.chaos * 0.05 +
+    (outnumbered ? 6 : 0) +
+    unit.moraleShock * 10
+  unit.retreatTicks = Math.round(clamp(panic, 6, 22))
   unit.lastRetreatTick = ctx.tick
   return true
 }
@@ -413,6 +564,13 @@ function applyHit(
   crit: boolean,
 ): void {
   target.hp = Math.max(0, target.hp - damage)
+  // Revenge memory — remember who just clocked you
+  target.aggroId = attacker.id
+  target.aggroTicks = Math.max(
+    target.aggroTicks,
+    28 + Math.round(damage * 0.2) + (crit ? 8 : 0),
+  )
+
   emit(ctx, { type: 'hit', payload: {
     attackerId: attacker.id,
     targetId: target.id,
@@ -434,6 +592,24 @@ function applyHit(
       team: target.team,
       name: target.name,
     } })
+
+    // Local morale: nearby allies rattled, nearby foes briefly emboldened
+    for (const u of ctx.units) {
+      if (!u.alive) continue
+      const d = dist(u.x, u.z, target.x, target.z)
+      if (d > 7) continue
+      if (u.team === target.team && u.id !== target.id) {
+        u.moraleShock = Math.min(1, u.moraleShock + 0.28 * (1 - d / 7))
+      } else if (u.team === attacker.team) {
+        u.moraleShock = Math.max(0, u.moraleShock - 0.12)
+      }
+    }
+
+    // Killer sticks the landing — refresh commitment briefly
+    if (attacker.alive) {
+      attacker.focusId = null
+      attacker.focusTicks = 0
+    }
   }
 }
 
@@ -634,11 +810,44 @@ function aiAct(ctx: SimContext, unit: InternalUnit, frame: AiFrame): void {
   }
   if (unit.attackCooldown > 0) unit.attackCooldown -= 1
 
-  const target = chooseTarget(unit, frame)
+  // Decay short-term memory
+  if (unit.focusTicks > 0) unit.focusTicks -= 1
+  if (unit.aggroTicks > 0) {
+    unit.aggroTicks -= 1
+    if (unit.aggroTicks <= 0) unit.aggroId = null
+  }
+  if (unit.moraleShock > 0) {
+    unit.moraleShock = Math.max(0, unit.moraleShock - 0.018)
+  }
+  if (unit.reactTicks > 0) unit.reactTicks -= 1
+
+  const style = personalityOf(unit)
+  const prevFocus = unit.focusId
+  const target = chooseTarget(unit, frame, ctx.rng, style)
   if (!target) return
 
-  // Cowardice / chaos grit-check: briefly kite away from threat
-  if (tryStartRetreat(ctx, unit)) {
+  // New scrap → brief hesitation (slow / shocked units freeze longer)
+  if (target.id !== prevFocus) {
+    const vision = visionRange(unit, style)
+    const inSight = dist(unit.x, unit.z, target.x, target.z) <= vision
+    if (inSight) {
+      const delay =
+        REACT_BASE_TICKS +
+        Math.round((70 - unit.attrs.speed) * 0.06) +
+        Math.round(unit.moraleShock * 5)
+      unit.reactTicks = Math.max(unit.reactTicks, Math.max(1, delay))
+    }
+    unit.focusId = target.id
+    const far = dist(unit.x, unit.z, target.x, target.z) > visionRange(unit, style)
+    unit.focusTicks = far
+      ? Math.round(style.commitTicks * 0.35)
+      : style.commitTicks
+  } else if (unit.focusTicks <= 0) {
+    unit.focusTicks = Math.round(style.commitTicks * 0.45)
+  }
+
+  // Cowardice / local panic — kite away from the threat
+  if (tryStartRetreat(ctx, unit, style, frame)) {
     if (unit.retreatTicks > 0) {
       unit.retreatTicks -= 1
       const awayX = unit.x + (unit.x - target.x)
@@ -655,20 +864,32 @@ function aiAct(ctx: SimContext, unit: InternalUnit, frame: AiFrame): void {
   }
 
   const d = dist(unit.x, unit.z, target.x, target.z)
-  const prefer = preferredRange(unit)
+  const prefer = preferredRange(unit, style)
   const anchor = flankAnchor(unit, target, prefer)
+
+  // Still clocking the threat — close distance but don't swing yet
+  if (unit.reactTicks > 0) {
+    if (d > ATTACK_RANGE * 0.9) {
+      moveToward(
+        ctx,
+        unit,
+        anchor.x,
+        anchor.z,
+        moveSpeed(unit, ctx.speedMult) * 0.7,
+      )
+    }
+    return
+  }
 
   if (d <= ATTACK_RANGE) {
     frame.engagedTargets.add(target.id)
     tryAttack(ctx, unit, target)
-    // Kiters (goose / athletes) strafe back to preferred spacing after a swing
-    if (isKiter(unit) && d < prefer * 0.7) {
+    if (isKiter(unit, style) && d < prefer * 0.7) {
       moveToward(ctx, unit, anchor.x, anchor.z)
     }
     return
   }
 
-  // Closing in via flank slot (surround). Mark pack-assist only when nearly in melee.
   if (d <= ATTACK_RANGE * 1.5) frame.engagedTargets.add(target.id)
   moveToward(ctx, unit, anchor.x, anchor.z)
 }
@@ -971,7 +1192,8 @@ function simTick(ctx: SimContext, playerIntent?: PlayerIntent): void {
 
 /**
  * Run a full auto-battle to completion.
- * Determinism: same BattleOptions.seed → identical events/outcome (Mulberry32 RNG + id-hash flanking; no Math.random).
+ * Determinism: same BattleOptions.seed → identical events/outcome
+ * (Mulberry32 RNG + id-hash personality/flanking; no Math.random).
  */
 export function runBattle(options: BattleOptions): BattleResult {
   const ctx = initContext(options)

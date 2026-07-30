@@ -1,55 +1,93 @@
 import Link from 'next/link';
+import { HomeHeroCanvas } from '@/components/home/HomeHeroCanvas';
 
 export default function Home() {
   return (
     <main className="relative flex min-h-full flex-1 flex-col overflow-hidden">
+      {/* Atmosphere */}
       <div
         aria-hidden
-        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_15%_0%,#ffd84d_0%,transparent_42%),radial-gradient(ellipse_at_85%_15%,#3db8ff_0%,transparent_38%),radial-gradient(ellipse_at_50%_110%,#ff6b5b_0%,transparent_48%),linear-gradient(165deg,#fff8ef_0%,#eaf6ff_55%,#ffe8df_100%)]"
+        className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_12%_8%,#ffd84d_0%,transparent_40%),radial-gradient(ellipse_at_88%_18%,#3db8ff_0%,transparent_36%),radial-gradient(ellipse_at_70%_95%,#ff6b5b_0%,transparent_46%),linear-gradient(165deg,#fff8ef_0%,#eaf6ff_50%,#ffe8df_100%)]"
       />
       <div
         aria-hidden
-        className="poly-grid-dots pointer-events-none absolute inset-0 opacity-35"
-      />
-
-      {/* Atmospheric block shapes */}
-      <div
-        aria-hidden
-        className="poly-float pointer-events-none absolute -left-8 top-24 h-28 w-28 rounded-3xl border-[4px] border-[var(--poly-ink)] bg-[var(--poly-coral)]/80 shadow-[8px_8px_0_var(--poly-ink)] sm:left-10 sm:h-36 sm:w-36"
-      />
-      <div
-        aria-hidden
-        className="poly-wiggle pointer-events-none absolute right-4 top-16 h-20 w-20 rounded-2xl border-[4px] border-[var(--poly-ink)] bg-[var(--poly-banana)] shadow-[6px_6px_0_var(--poly-ink)] sm:right-16 sm:top-28 sm:h-28 sm:w-28"
-        style={{ animationDelay: '0.4s' }}
-      />
-      <div
-        aria-hidden
-        className="poly-float pointer-events-none absolute bottom-24 right-[12%] hidden h-16 w-24 rounded-2xl border-[4px] border-[var(--poly-ink)] bg-[var(--poly-sky)] shadow-[5px_5px_0_var(--poly-ink)] sm:block"
-        style={{ animationDelay: '1.1s' }}
+        className="poly-grid-dots pointer-events-none absolute inset-0 opacity-25"
       />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center px-6 py-16 sm:px-10">
-        <div className="poly-fade-up max-w-3xl">
-          <h1 className="font-display text-[clamp(4.25rem,16vw,9rem)] font-bold leading-[0.88] tracking-tight text-[var(--poly-ink)] drop-shadow-[4px_4px_0_rgba(255,216,77,0.85)]">
+      {/* Full-bleed 3D battle diorama */}
+      <div className="pointer-events-none absolute inset-0 z-[1]">
+        <HomeHeroCanvas />
+      </div>
+
+      {/* Floating brand blocks — kinetic punctuation, not the main idea */}
+      <div
+        aria-hidden
+        className="poly-float pointer-events-none absolute left-[-1.5rem] top-[18%] z-[2] hidden h-16 w-16 rounded-2xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-coral)] shadow-[5px_5px_0_var(--poly-ink)] sm:block lg:left-6 lg:h-20 lg:w-20"
+      />
+      <div
+        aria-hidden
+        className="poly-wiggle pointer-events-none absolute bottom-[22%] left-[8%] z-[2] hidden h-10 w-14 rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-mint)] shadow-[4px_4px_0_var(--poly-ink)] md:block"
+        style={{ animationDelay: '0.8s' }}
+      />
+      <div
+        aria-hidden
+        className="poly-float pointer-events-none absolute right-[6%] top-[12%] z-[2] h-11 w-11 rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] shadow-[4px_4px_0_var(--poly-ink)] sm:h-14 sm:w-14"
+        style={{ animationDelay: '0.45s' }}
+      />
+
+      {/* Hero copy — brand first, one job */}
+      <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-end px-6 pb-14 pt-24 sm:justify-center sm:px-10 sm:pb-16 sm:pt-16 lg:justify-center">
+        <div className="max-w-xl lg:max-w-[28rem]">
+          <h1 className="poly-fade-up font-display text-[clamp(4rem,15vw,7.5rem)] font-bold leading-[0.86] tracking-tight text-[var(--poly-ink)] drop-shadow-[5px_5px_0_rgba(255,216,77,0.9)]">
             PolyMe
           </h1>
           <p
-            className="poly-fade-up mt-5 max-w-md text-lg font-semibold leading-snug text-[var(--poly-ink-muted)] sm:text-xl"
+            className="poly-fade-up mt-5 max-w-md text-lg font-bold leading-snug text-[var(--poly-ink-muted)] sm:text-xl"
             style={{ animationDelay: '0.12s' }}
           >
-            Build your blocky self. Break reality.
+            Build your blocky self, clone an army, and fight geese, gorillas,
+            and Black Friday doors.
           </p>
           <div
-            className="poly-fade-up mt-9 flex flex-wrap gap-3"
+            className="poly-fade-up mt-8 flex flex-wrap items-center gap-3"
             style={{ animationDelay: '0.22s' }}
           >
             <Link
               href="/create"
-              className="inline-flex items-center justify-center rounded-2xl border-[4px] border-[var(--poly-ink)] bg-[var(--poly-coral)] px-7 py-3.5 text-base font-extrabold text-white shadow-[5px_5px_0_var(--poly-ink)] transition-transform hover:-translate-y-1 active:translate-y-0 active:shadow-[2px_2px_0_var(--poly-ink)]"
+              className="poly-cta-pulse inline-flex items-center justify-center rounded-2xl border-[4px] border-[var(--poly-ink)] bg-[var(--poly-coral)] px-7 py-3.5 text-base font-extrabold text-white shadow-[5px_5px_0_var(--poly-ink)] transition-transform hover:-translate-y-1 active:translate-y-0 active:shadow-[2px_2px_0_var(--poly-ink)]"
             >
               Create your PolyMe
             </Link>
           </div>
+        </div>
+      </div>
+
+      {/* Bottom strip — one-purpose product beat */}
+      <div className="relative z-10 border-t-[3px] border-[var(--poly-ink)]/15 bg-[color-mix(in_srgb,var(--poly-paper)_78%,transparent)] backdrop-blur-[6px]">
+        <div className="mx-auto grid max-w-6xl gap-4 px-6 py-5 sm:grid-cols-3 sm:gap-6 sm:px-10">
+          {[
+            { step: '01', label: 'Sculpt you', detail: 'Height, hair, chaos traits' },
+            { step: '02', label: 'Clone yourself', detail: '1 to 80 of your army' },
+            { step: '03', label: 'Pick a fight', detail: 'Geese. Gorillas. Doors.' },
+          ].map((item, i) => (
+            <div
+              key={item.step}
+              className="poly-fade-up flex items-baseline gap-3"
+              style={{ animationDelay: `${0.35 + i * 0.08}s` }}
+            >
+              <span className="font-display text-2xl font-bold text-[var(--poly-coral)]">
+                {item.step}
+              </span>
+              <div>
+                <p className="text-sm font-extrabold text-[var(--poly-ink)]">
+                  {item.label}
+                </p>
+                <p className="text-xs font-semibold text-[var(--poly-ink-muted)]">
+                  {item.detail}
+                </p>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
     </main>
