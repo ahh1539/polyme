@@ -1,0 +1,488 @@
+'use client'
+
+import { useRouter } from 'next/navigation'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { BattleCanvas } from '@/components/battle/BattleCanvas'
+import { BattleHUD } from '@/components/battle/BattleHUD'
+import { BattlePauseOverlay } from '@/components/battle/BattlePauseOverlay'
+import type { EventCue } from '@/components/battle/BattleUnits'
+import { avatarToMeshParams } from '@/lib/avatar'
+import { buildBattleOptions, estimateOdds } from '@/lib/battle/options'
+import { getScenario } from '@/lib/scenarios'
+import {
+  createLiveBattle,
+  type BattleEvent,
+  type LiveBattle,
+  type PlayerIntent,
+  type UnitState,
+} from '@/lib/sim'
+import { AudioManager } from '@/lib/audio/manager'
+import { getArena } from '@/lib/arenas'
+import { useAvatarStore } from '@/lib/store/avatar-store'
+import { useBattleStore } from '@/lib/store/battle-store'
+
+const TICKS_PER_SEC = 12
+
+export default function BattlePage() {
+  const router = useRouter()
+  const {
+    scenarioId,
+    arenaId,
+    cloneCount,
+    seed,
+    battleMode,
+    lastResult,
+    customEnemies,
+    setLastResult,
+  } = useBattleStore()
+  const avatar = useAvatarStore((s) => s.config)
+
+  const scenario = getScenario(scenarioId)
+  const [speed, setSpeed] = useState(0.5)
+  const [paused, setPaused] = useState(false)
+  const pausedRef = useRef(false)
+  pausedRef.current = paused
+  const [playbackTick, setPlaybackTick] = useState(0)
+  const playbackTickRef = useRef(0)
+  const [livingPlayer, setLivingPlayer] = useState(0)
+  const [livingEnemy, setLivingEnemy] = useState(0)
+  const [controlledId, setControlledId] = useState<string | null>(null)
+  const [controlling, setControlling] = useState(false)
+  const controlledIdRef = useRef<string | null>(null)
+  controlledIdRef.current = controlledId
+  /** Hybrid spawn gate only — units stream via liveUnitsRef (no per-frame setState). */
+  const [liveReady, setLiveReady] = useState(false)
+  const [liveEvents, setLiveEvents] = useState<BattleEvent[]>([])
+  const liveUnitsRef = useRef<UnitState[] | null>(null)
+
+  const liveRef = useRef<LiveBattle | null>(null)
+  const eventCursor = useRef(0)
+  const keys = useRef({ w: false, a: false, s: false, d: false, space: false })
+  const finished = useRef(false)
+  const cueHandler = useRef<(t: EventCue) => void>(() => {})
+
+  const meshParams = useMemo(
+    () => avatarToMeshParams(avatar.quick),
+    [avatar.quick],
+  )
+  const cloneColors = useMemo(
+    () => ({
+      skin: avatar.quick.skinTone,
+      outfit: avatar.quick.outfitColor,
+      hair: avatar.quick.hairColor,
+    }),
+    [avatar.quick],
+  )
+
+  const onEventCue = useCallback((type: EventCue) => {
+    cueHandler.current(type)
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(
+        new CustomEvent('polyme:battle-cue', { detail: { type } }),
+      )
+    }
+  }, [])
+
+  useEffect(() => {
+    AudioManager.playMusic('battle')
+    const arena = getArena(arenaId)
+    AudioManager.playAmbience(arena.ambienceKey)
+    return () => {
+      AudioManager.stopMusic()
+      AudioManager.stopAmbience()
+    }
+  }, [arenaId])
+
+  const goResults = useCallback(() => {
+    if (finished.current) return
+    finished.current = true
+    router.push('/results')
+  }, [router])
+
+  // Auto: require lastResult. Hybrid: create live battle.
+  useEffect(() => {
+    finished.current = false
+    setPaused(false)
+
+    if (battleMode === 'auto') {
+      if (!lastResult) {
+        router.replace('/setup')
+        return
+      }
+      setPlaybackTick(0)
+      playbackTickRef.current = 0
+      setLivingPlayer(
+        lastResult.units.filter((u) => u.team === 'player' && u.alive).length,
+      )
+      setLivingEnemy(
+        lastResult.units.filter((u) => u.team === 'enemy' && u.alive).length,
+      )
+      return
+    }
+
+    // Hybrid
+    if (!seed) {
+      router.replace('/setup')
+      return
+    }
+    const options = buildBattleOptions({
+      scenarioId,
+      arenaId,
+      cloneCount,
+      seed,
+      avatar,
+      customEnemies,
+    })
+    if (!options) {
+      router.replace('/setup')
+      return
+    }
+
+    const live = createLiveBattle(options)
+    liveRef.current = live
+    eventCursor.current = 0
+    setLiveEvents(live.getEventsSince(0))
+    eventCursor.current = live.getEventsSince(0).length
+    liveUnitsRef.current = live.state.units
+    setLiveReady(true)
+    const firstClone = live.state.units.find(
+      (u) => u.team === 'player' && u.alive,
+    )
+    if (firstClone) {
+      setControlledId(firstClone.id)
+      setControlling(true)
+    } else {
+      setControlling(false)
+      setControlledId(null)
+    }
+
+    return () => {
+      liveRef.current = null
+      liveUnitsRef.current = null
+      setLiveReady(false)
+    }
+  }, [
+    battleMode,
+    lastResult,
+    seed,
+    scenarioId,
+    arenaId,
+    cloneCount,
+    customEnemies,
+    avatar,
+    router,
+  ])
+
+  // Escape toggles pause (battle stays mounted)
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      setPaused((p) => {
+        if (!p) {
+          keys.current = { w: false, a: false, s: false, d: false, space: false }
+        }
+        return !p
+      })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Auto playback clock
+  useEffect(() => {
+    if (battleMode !== 'auto' || !lastResult) return
+    let raf = 0
+    let acc = 0
+    let last = performance.now()
+    let tick = playbackTickRef.current
+
+    const loop = (now: number) => {
+      if (pausedRef.current) {
+        last = now
+        raf = requestAnimationFrame(loop)
+        return
+      }
+
+      const dt = (now - last) / 1000
+      last = now
+      acc += dt * TICKS_PER_SEC * speed
+      // At most 2 sim ticks per frame — prevents teleporting through waypoints.
+      let steps = 0
+      while (acc >= 1 && steps < 2) {
+        acc -= 1
+        steps++
+        tick = Math.min(lastResult.durationTicks, tick + 1)
+        playbackTickRef.current = tick
+        if (tick >= lastResult.durationTicks) {
+          setPlaybackTick(tick)
+          onEventCue('victory')
+          goResults()
+          return
+        }
+      }
+      // Drop excess accumulator during hitch so we don't catch up in a burst.
+      if (acc > 2) acc = 2
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+    return () => cancelAnimationFrame(raf)
+  }, [battleMode, lastResult, speed, goResults, onEventCue])
+
+  // Hybrid keyboard + sim tick
+  useEffect(() => {
+    if (battleMode !== 'hybrid') return
+
+    const down = (e: KeyboardEvent) => {
+      if (pausedRef.current) return
+      const k = e.key.toLowerCase()
+      if (k === 'w') keys.current.w = true
+      if (k === 'a') keys.current.a = true
+      if (k === 's') keys.current.s = true
+      if (k === 'd') keys.current.d = true
+      if (k === ' ') {
+        keys.current.space = true
+        e.preventDefault()
+      }
+    }
+    const up = (e: KeyboardEvent) => {
+      const k = e.key.toLowerCase()
+      if (k === 'w') keys.current.w = false
+      if (k === 'a') keys.current.a = false
+      if (k === 's') keys.current.s = false
+      if (k === 'd') keys.current.d = false
+      if (k === ' ') keys.current.space = false
+    }
+    window.addEventListener('keydown', down)
+    window.addEventListener('keyup', up)
+
+    let raf = 0
+    let acc = 0
+    let last = performance.now()
+
+    const loop = (now: number) => {
+      const live = liveRef.current
+      if (!live || live.isDone()) {
+        if (live?.isDone()) {
+          const result = live.getResult()
+          if (result) setLastResult(result)
+          goResults()
+        }
+        return
+      }
+
+      if (pausedRef.current) {
+        last = now
+        raf = requestAnimationFrame(loop)
+        return
+      }
+
+      const dt = (now - last) / 1000
+      last = now
+      acc += dt * TICKS_PER_SEC * speed
+
+      let steps = 0
+      while (acc >= 1 && !live.isDone() && steps < 2) {
+        acc -= 1
+        steps++
+        let intent: PlayerIntent | undefined
+        const intentId = controlledIdRef.current
+        if (controlling && intentId) {
+          const dx =
+            (keys.current.d ? 1 : 0) - (keys.current.a ? 1 : 0)
+          const dz =
+            (keys.current.s ? 1 : 0) - (keys.current.w ? 1 : 0)
+          intent = {
+            unitId: intentId,
+            dx,
+            dz,
+            attack: keys.current.space,
+          }
+          // Space is edge-ish: clear after one tick so we don't spam forever
+          keys.current.space = false
+        }
+        live.tick(intent)
+      }
+      if (acc > 2) acc = 2
+
+      // Hand off to next living clone when the controlled unit dies
+      if (controlling && controlledIdRef.current) {
+        const stillAlive = live.state.units.some(
+          (u) => u.id === controlledIdRef.current && u.alive,
+        )
+        if (!stillAlive) {
+          const next = live.state.units.find(
+            (u) => u.team === 'player' && u.alive,
+          )
+          if (next) {
+            controlledIdRef.current = next.id
+            setControlledId(next.id)
+            setControlling(true)
+          } else {
+            controlledIdRef.current = null
+            setControlledId(null)
+            setControlling(false)
+          }
+        }
+      }
+
+      // Units: mutate ref only — BattleUnits reads this in useFrame.
+      liveUnitsRef.current = live.state.units
+
+      const fresh = live.getEventsSince(eventCursor.current)
+      if (fresh.length) {
+        eventCursor.current += fresh.length
+        setLiveEvents((prev) => [...prev, ...fresh])
+      }
+
+      if (live.isDone()) {
+        const result = live.getResult()
+        if (result) setLastResult(result)
+        onEventCue('victory')
+        goResults()
+        return
+      }
+
+      raf = requestAnimationFrame(loop)
+    }
+    raf = requestAnimationFrame(loop)
+
+    return () => {
+      cancelAnimationFrame(raf)
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keyup', up)
+    }
+  }, [
+    battleMode,
+    speed,
+    controlling,
+    setLastResult,
+    goResults,
+    onEventCue,
+  ])
+
+  const takeWheel = () => {
+    const units =
+      liveUnitsRef.current ?? liveRef.current?.state.units ?? []
+    const first = units.find((u) => u.team === 'player' && u.alive)
+    if (!first) return
+    setControlledId(first.id)
+    setControlling(true)
+  }
+
+  const pause = () => {
+    keys.current = { w: false, a: false, s: false, d: false, space: false }
+    setPaused(true)
+  }
+
+  const resume = () => {
+    setPaused(false)
+  }
+
+  const quitToSetup = () => {
+    router.push('/setup')
+  }
+
+  const skip = () => {
+    if (battleMode === 'auto' && lastResult) {
+      setLastResult(lastResult)
+      goResults()
+      return
+    }
+    const live = liveRef.current
+    if (live) {
+      let guard = 0
+      while (!live.isDone() && guard < 5000) {
+        live.tick()
+        guard++
+      }
+      const result = live.getResult()
+      if (result) setLastResult(result)
+    }
+    goResults()
+  }
+
+  const odds = useMemo(() => {
+    if (lastResult?.odds != null) return lastResult.odds
+    const options = buildBattleOptions({
+      scenarioId,
+      arenaId,
+      cloneCount,
+      seed: seed ?? 'preview',
+      avatar,
+      customEnemies,
+    })
+    if (!options) return undefined
+    return estimateOdds(
+      options.playerAttrs,
+      options.playerCount,
+      options.enemies,
+    )
+  }, [lastResult, scenarioId, arenaId, cloneCount, seed, avatar, customEnemies])
+
+  if (battleMode === 'auto' && !lastResult) {
+    return (
+      <div className="flex min-h-full items-center justify-center bg-zinc-950 text-zinc-400">
+        Loading battle…
+      </div>
+    )
+  }
+
+  if (battleMode === 'hybrid' && !liveReady) {
+    return (
+      <div className="flex min-h-full items-center justify-center bg-zinc-950 text-zinc-400">
+        Spawning arena…
+      </div>
+    )
+  }
+
+  return (
+    <div className="relative min-h-[100dvh] bg-zinc-950">
+      <BattleCanvas
+        arenaId={arenaId}
+        result={battleMode === 'auto' ? lastResult : null}
+        liveActive={battleMode === 'hybrid' && liveReady}
+        liveUnitsRef={battleMode === 'hybrid' ? liveUnitsRef : undefined}
+        liveEvents={battleMode === 'hybrid' ? liveEvents : undefined}
+        playbackTick={playbackTick}
+        playbackTickRef={
+          battleMode === 'auto' ? playbackTickRef : undefined
+        }
+        controlledUnitId={controlling ? controlledId : null}
+        followControlled={controlling}
+        meshParams={meshParams}
+        cloneColors={cloneColors}
+        onEventCue={onEventCue}
+        onVisualSync={(info) => {
+          setLivingPlayer(info.livingPlayer)
+          setLivingEnemy(info.livingEnemy)
+        }}
+      />
+      <BattleHUD
+        title={scenario?.title ?? 'Battle'}
+        playbackSpeed={speed}
+        onSpeedChange={setSpeed}
+        onSkip={skip}
+        onPause={pause}
+        livingPlayer={livingPlayer}
+        livingEnemy={livingEnemy}
+        odds={odds}
+        showTakeWheel={battleMode === 'hybrid'}
+        onTakeWheel={takeWheel}
+        controlling={controlling}
+        modeLabel={
+          battleMode === 'auto'
+            ? 'Auto replay'
+            : controlling
+              ? "You're in control"
+              : 'Take control'
+        }
+      />
+      <BattlePauseOverlay
+        open={paused}
+        onResume={resume}
+        onQuit={quitToSetup}
+      />
+    </div>
+  )
+}

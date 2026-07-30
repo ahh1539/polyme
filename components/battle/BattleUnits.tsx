@@ -1,0 +1,546 @@
+'use client'
+
+import { useFrame } from '@react-three/fiber'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type MutableRefObject,
+} from 'react'
+import type { Group } from 'three'
+import {
+  VoxelEnemyMesh,
+  VoxelMiniFig,
+  type VoxelJuiceSample,
+  type VoxelMotionSample,
+} from '@/components/avatar/VoxelMiniFig'
+import { avatarToMeshParams } from '@/lib/avatar'
+import type { MeshParams, QuickStats } from '@/lib/avatar/types'
+import type {
+  AttackPayload,
+  BattleEvent,
+  HitPayload,
+  KoPayload,
+  MovePayload,
+  SpawnPayload,
+  UnitState,
+} from '@/lib/sim/types'
+
+export type EventCue = 'hit' | 'ko' | 'attack' | 'chaos' | 'victory'
+
+type VisualUnit = {
+  id: string
+  team: 'player' | 'enemy'
+  kind: string
+  name: string
+  x: number
+  z: number
+  fromX: number
+  fromZ: number
+  toX: number
+  toZ: number
+  moveT: number
+  hp: number
+  maxHp: number
+  alive: boolean
+  attackPulse: number
+  hitFlash: number
+  koFall: number
+  isPlayerControlled?: boolean
+}
+
+export type VisualSyncInfo = {
+  livingPlayer: number
+  livingEnemy: number
+  units: { id: string; x: number; z: number; alive: boolean; team: string }[]
+}
+
+type BattleUnitsProps = {
+  events?: BattleEvent[]
+  /** Auto/hybrid snapshot — prefer liveUnitsRef for hybrid hot path. */
+  liveUnits?: UnitState[]
+  /** Hybrid: mutated each sim tick without React setState. */
+  liveUnitsRef?: MutableRefObject<UnitState[] | null>
+  /** Camera follow — mutated every frame (no React). */
+  visualSyncRef?: MutableRefObject<VisualSyncInfo | null>
+  playbackTick?: number
+  /** Auto: prefer ref so playback advances without React setState every tick. */
+  playbackTickRef?: MutableRefObject<number>
+  meshParams?: MeshParams
+  cloneColors?: { skin: string; outfit: string; hair: string }
+  controlledUnitId?: string | null
+  onEventCue?: (type: EventCue) => void
+  /** Living-count HUD only — fired when counts change, not every frame. */
+  onVisualSync?: (info: VisualSyncInfo) => void
+}
+
+const FOLLOW_RATE = 14
+const TEAM_PLAYER_TINT = '#3a86ff'
+
+function emptyMap() {
+  return new Map<string, VisualUnit>()
+}
+
+function applySpawn(map: Map<string, VisualUnit>, p: SpawnPayload) {
+  map.set(p.unitId, {
+    id: p.unitId,
+    team: p.team,
+    kind: p.kind,
+    name: p.name,
+    x: p.x,
+    z: p.z,
+    fromX: p.x,
+    fromZ: p.z,
+    toX: p.x,
+    toZ: p.z,
+    moveT: 1,
+    hp: p.hp,
+    maxHp: p.maxHp,
+    alive: true,
+    attackPulse: 0,
+    hitFlash: 0,
+    koFall: 0,
+  })
+}
+
+function fireCue(
+  cue: MutableRefObject<((t: EventCue) => void) | undefined>,
+  type: EventCue,
+) {
+  cue.current?.(type)
+}
+
+function juiceEvent(
+  map: Map<string, VisualUnit>,
+  ev: BattleEvent,
+  cue: MutableRefObject<((t: EventCue) => void) | undefined>,
+) {
+  switch (ev.type) {
+    case 'attack': {
+      const p = ev.payload as AttackPayload
+      const a = map.get(p.attackerId)
+      if (a) a.attackPulse = 1
+      fireCue(cue, 'attack')
+      break
+    }
+    case 'hit': {
+      const p = ev.payload as HitPayload
+      const t = map.get(p.targetId)
+      if (t) {
+        t.hitFlash = 1
+        t.hp = p.remainingHp
+      }
+      fireCue(cue, 'hit')
+      break
+    }
+    case 'ko': {
+      const p = ev.payload as KoPayload
+      const t = map.get(p.unitId)
+      if (t) {
+        t.alive = false
+        t.hp = 0
+      }
+      fireCue(cue, 'ko')
+      break
+    }
+    case 'chaos':
+      fireCue(cue, 'chaos')
+      break
+    case 'victory':
+      fireCue(cue, 'victory')
+      break
+    default:
+      break
+  }
+}
+
+function applyPlaybackEvent(
+  map: Map<string, VisualUnit>,
+  ev: BattleEvent,
+  cue: MutableRefObject<((t: EventCue) => void) | undefined>,
+) {
+  switch (ev.type) {
+    case 'spawn':
+      applySpawn(map, ev.payload as SpawnPayload)
+      break
+    case 'move': {
+      const p = ev.payload as MovePayload
+      const v = map.get(p.unitId)
+      if (v) {
+        // Continuous chase target — do not reset a timed lerp that finishes early.
+        v.toX = p.x
+        v.toZ = p.z
+        v.moveT = 0
+      }
+      break
+    }
+    default:
+      juiceEvent(map, ev, cue)
+      break
+  }
+}
+
+/**
+ * Renders army + enemies. Auto mode interpolates from the event log;
+ * hybrid mode mirrors live unit state and juices from new events.
+ */
+export function BattleUnits({
+  events = [],
+  liveUnits,
+  liveUnitsRef,
+  visualSyncRef,
+  playbackTick = 0,
+  playbackTickRef,
+  meshParams,
+  cloneColors,
+  controlledUnitId,
+  onEventCue,
+  onVisualSync,
+}: BattleUnitsProps) {
+  const visuals = useRef(emptyMap())
+  const lastEventIndex = useRef(-1)
+  const cue = useRef(onEventCue)
+  cue.current = onEventCue
+  const sync = useRef(onVisualSync)
+  sync.current = onVisualSync
+  const [unitIds, setUnitIds] = useState<string[]>([])
+  const liveMode = liveUnits != null || liveUnitsRef != null
+  const wasLive = useRef(false)
+  const lastLiving = useRef({ player: -1, enemy: -1 })
+  // Reused buffer for visualSyncRef — avoid allocating units[] every frame.
+  const syncUnitsBuf = useRef<VisualSyncInfo['units']>([])
+
+  const mesh = useMemo(
+    () =>
+      meshParams ??
+      ({
+        legsY: 1,
+        torsoY: 1,
+        torsoXZ: 1,
+        limbThickness: 1,
+        headScale: 1,
+        postureLean: 0,
+        idleBobAmp: 0.04,
+      } satisfies MeshParams),
+    [meshParams],
+  )
+
+  const colors = cloneColors ?? {
+    skin: '#c68642',
+    outfit: '#118ab2',
+    hair: '#1a1a1a',
+  }
+
+  // Auto: reset when event log identity changes.
+  // Hybrid: reset only when entering live mode — never on events append.
+  useEffect(() => {
+    if (liveMode) {
+      if (!wasLive.current) {
+        visuals.current = emptyMap()
+        lastEventIndex.current = -1
+        setUnitIds([])
+        lastLiving.current = { player: -1, enemy: -1 }
+        wasLive.current = true
+      }
+      return
+    }
+    wasLive.current = false
+    visuals.current = emptyMap()
+    lastEventIndex.current = -1
+    setUnitIds([])
+    lastLiving.current = { player: -1, enemy: -1 }
+  }, [events, liveMode])
+
+  const refreshIds = useCallback(() => {
+    const next = [...visuals.current.keys()]
+    setUnitIds((prev) => {
+      if (
+        prev.length === next.length &&
+        prev.every((id, i) => id === next[i])
+      ) {
+        return prev
+      }
+      return next
+    })
+  }, [])
+
+  useFrame((_, dt) => {
+    const map = visuals.current
+    let idsDirty = false
+    const live = liveUnitsRef?.current ?? liveUnits ?? null
+
+    if (live) {
+      const seen = new Set<string>()
+      for (const u of live) {
+        seen.add(u.id)
+        let v = map.get(u.id)
+        if (!v) {
+          map.set(u.id, {
+            id: u.id,
+            team: u.team,
+            kind: u.kind,
+            name: u.name,
+            x: u.x,
+            z: u.z,
+            fromX: u.x,
+            fromZ: u.z,
+            toX: u.x,
+            toZ: u.z,
+            moveT: 1,
+            hp: u.hp,
+            maxHp: u.maxHp,
+            alive: u.alive,
+            attackPulse: 0,
+            hitFlash: 0,
+            koFall: u.alive ? 0 : 1,
+            isPlayerControlled: u.isPlayerControlled,
+          })
+          idsDirty = true
+        } else {
+          // Exponential follow of live sim positions — never stop-start.
+          const dx = u.x - v.x
+          const dz = u.z - v.z
+          const k = 1 - Math.exp(-FOLLOW_RATE * dt)
+          v.x += dx * k
+          v.z += dz * k
+          v.toX = u.x
+          v.toZ = u.z
+          v.moveT = Math.hypot(dx, dz) > 0.04 ? 0 : 1
+          v.hp = u.hp
+          v.maxHp = u.maxHp
+          v.isPlayerControlled = u.isPlayerControlled
+          if (!u.alive) {
+            v.alive = false
+            v.koFall = Math.min(1, v.koFall + dt * 2.4)
+          } else {
+            v.alive = true
+          }
+        }
+      }
+      for (const id of [...map.keys()]) {
+        if (!seen.has(id)) {
+          map.delete(id)
+          idsDirty = true
+        }
+      }
+
+      const start = lastEventIndex.current + 1
+      for (let i = start; i < events.length; i++) {
+        juiceEvent(map, events[i]!, cue)
+        lastEventIndex.current = i
+      }
+    } else {
+      let i = lastEventIndex.current + 1
+      while (i < events.length) {
+        const ev = events[i]!
+        if (ev.tick > (playbackTickRef?.current ?? playbackTick)) break
+        if (ev.type === 'spawn') idsDirty = true
+        applyPlaybackEvent(map, ev, cue)
+        lastEventIndex.current = i
+        i++
+      }
+
+      for (const v of map.values()) {
+        // Chase latest sim waypoint every frame so gaps between ticks don't idle.
+        const dx = v.toX - v.x
+        const dz = v.toZ - v.z
+        const dist = Math.hypot(dx, dz)
+        if (dist > 1e-4) {
+          const k = 1 - Math.exp(-FOLLOW_RATE * dt)
+          v.x += dx * k
+          v.z += dz * k
+          v.moveT = dist > 0.05 ? 0 : 1
+        } else {
+          v.moveT = 1
+        }
+        if (!v.alive) v.koFall = Math.min(1, v.koFall + dt * 2.2)
+      }
+    }
+
+    for (const v of map.values()) {
+      v.attackPulse = Math.max(0, v.attackPulse - dt * 4)
+      v.hitFlash = Math.max(0, v.hitFlash - dt * 3.5)
+    }
+
+    if (idsDirty) refreshIds()
+
+    // Camera + HUD sync: mutate ref every frame; React callback only on count change.
+    if (visualSyncRef || sync.current) {
+      let livingPlayer = 0
+      let livingEnemy = 0
+      const buf = syncUnitsBuf.current
+      let i = 0
+      for (const v of map.values()) {
+        if (v.alive) {
+          if (v.team === 'player') livingPlayer++
+          else livingEnemy++
+        }
+        const slot = buf[i]
+        if (slot) {
+          slot.id = v.id
+          slot.x = v.x
+          slot.z = v.z
+          slot.alive = v.alive
+          slot.team = v.team
+        } else {
+          buf[i] = {
+            id: v.id,
+            x: v.x,
+            z: v.z,
+            alive: v.alive,
+            team: v.team,
+          }
+        }
+        i++
+      }
+      buf.length = i
+
+      const info: VisualSyncInfo = {
+        livingPlayer,
+        livingEnemy,
+        units: buf,
+      }
+      if (visualSyncRef) visualSyncRef.current = info
+
+      if (
+        sync.current &&
+        (livingPlayer !== lastLiving.current.player ||
+          livingEnemy !== lastLiving.current.enemy)
+      ) {
+        lastLiving.current = { player: livingPlayer, enemy: livingEnemy }
+        // Clone units for React consumers so buffer mutations don't leak.
+        sync.current({
+          livingPlayer,
+          livingEnemy,
+          units: buf.map((u) => ({ ...u })),
+        })
+      }
+    }
+  })
+
+  return (
+    <group>
+      {unitIds.map((id) => (
+        <UnitMesh
+          key={id}
+          id={id}
+          visuals={visuals}
+          mesh={mesh}
+          colors={colors}
+          controlledUnitId={controlledUnitId}
+        />
+      ))}
+    </group>
+  )
+}
+
+function UnitMesh({
+  id,
+  visuals,
+  mesh,
+  colors,
+  controlledUnitId,
+}: {
+  id: string
+  visuals: MutableRefObject<Map<string, VisualUnit>>
+  mesh: MeshParams
+  colors: { skin: string; outfit: string; hair: string }
+  controlledUnitId?: string | null
+}) {
+  const ref = useRef<Group>(null)
+  const prevXZ = useRef({ x: 0, z: 0, primed: false })
+  /** Live motion — meshes read this in useFrame (no per-frame React state). */
+  const motionRef = useRef<VoxelMotionSample>({ moving: false, vx: 0, vz: 0 })
+  /** Attack / hit / KO — meshes read this in useFrame (no setState). */
+  const juiceRef = useRef<VoxelJuiceSample>({ attack: 0, hit: 0, ko: 0 })
+  const crownRef = useRef(false)
+
+  // Stable mesh identity — set once when the unit appears in the visuals map.
+  const seed = visuals.current.get(id)
+  const [meta] = useState(() => ({
+    kind: seed?.kind ?? 'clone',
+    team: (seed?.team ?? 'player') as 'player' | 'enemy',
+  }))
+  // Crown flips only on control handoff — rare setState OK.
+  const [crown, setCrown] = useState(false)
+
+  useFrame((_, dt) => {
+    const v = visuals.current.get(id)
+    if (!v || !ref.current) return
+    ref.current.position.set(v.x, 0, v.z)
+
+    let vx = 0
+    let vz = 0
+    if (!prevXZ.current.primed) {
+      prevXZ.current = { x: v.x, z: v.z, primed: true }
+    } else {
+      const invDt = dt > 1e-5 ? 1 / dt : 0
+      vx = (v.x - prevXZ.current.x) * invDt
+      vz = (v.z - prevXZ.current.z) * invDt
+      prevXZ.current.x = v.x
+      prevXZ.current.z = v.z
+    }
+    const speed = Math.hypot(vx, vz)
+    const moving = speed > 0.08 || v.moveT < 1
+    // Face chase target when visual velocity is tiny
+    if (moving) {
+      const tx = v.toX - v.x
+      const tz = v.toZ - v.z
+      if (Math.hypot(tx, tz) > 1e-4) {
+        vx = tx
+        vz = tz
+      }
+    }
+    motionRef.current.moving = moving
+    motionRef.current.vx = vx
+    motionRef.current.vz = vz
+
+    juiceRef.current.attack = v.attackPulse
+    juiceRef.current.hit = v.hitFlash
+    juiceRef.current.ko = v.koFall
+
+    const nextCrown =
+      controlledUnitId === id ||
+      Boolean(v.isPlayerControlled && controlledUnitId === id)
+    if (nextCrown !== crownRef.current) {
+      crownRef.current = nextCrown
+      setCrown(nextCrown)
+    }
+  })
+
+  const isClone = meta.team === 'player' || meta.kind === 'clone'
+
+  return (
+    <group ref={ref}>
+      {isClone ? (
+        <VoxelMiniFig
+          mesh={mesh}
+          colors={{
+            skin: colors.skin,
+            outfit: colors.outfit,
+            hair: colors.hair,
+            teamTint: TEAM_PLAYER_TINT,
+          }}
+          showCrown={crown}
+          motionRef={motionRef}
+          juiceRef={juiceRef}
+          castShadow={false}
+          scale={0.85}
+        />
+      ) : (
+        <VoxelEnemyMesh
+          kind={meta.kind}
+          motionRef={motionRef}
+          juiceRef={juiceRef}
+          castShadow={false}
+        />
+      )}
+    </group>
+  )
+}
+
+export function meshFromQuick(quick: QuickStats): MeshParams {
+  return avatarToMeshParams(quick)
+}
