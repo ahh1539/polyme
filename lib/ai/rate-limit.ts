@@ -108,19 +108,26 @@ function plausibleAddress(value: string | null): string | null {
  * make per-client limits inert. Set POLYME_TRUST_CLOUDFLARE=1 when the
  * deployment actually terminates TLS at Cloudflare.
  */
-export function characterRateLimitKey(request: Request): string {
-  if (process.env.POLYME_TRUST_CLOUDFLARE === '1') {
-    const cloudflare = plausibleAddress(
-      request.headers.get('cf-connecting-ip'),
-    )
-    if (cloudflare) return cloudflare
-  }
+export function characterRateLimitKey(
+  request: Request,
+  userId?: string,
+): string {
+  const clientKey = (() => {
+    if (process.env.POLYME_TRUST_CLOUDFLARE === '1') {
+      const cloudflare = plausibleAddress(
+        request.headers.get('cf-connecting-ip'),
+      );
+      if (cloudflare) return cloudflare;
+    }
 
-  return (
-    plausibleAddress(request.headers.get('x-real-ip')) ??
-    plausibleAddress(request.headers.get('x-forwarded-for')) ??
-    '__unknown__'
-  )
+    return (
+      plausibleAddress(request.headers.get('x-real-ip')) ??
+      plausibleAddress(request.headers.get('x-forwarded-for')) ??
+      '__unknown__'
+    );
+  })();
+
+  return userId ? `user:${userId}|client:${clientKey}` : clientKey;
 }
 
 export const characterRateLimiter = new CharacterRateLimiter();

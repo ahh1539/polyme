@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { AccountPanel } from '@/components/auth/AccountPanel'
 import { SoundSettings } from '@/components/settings/SoundSettings'
 
 export default function SettingsPage() {
@@ -48,6 +49,7 @@ export default function SettingsPage() {
         </nav>
 
         <section className="mt-8 space-y-5">
+          <AccountPanel />
           <SoundSettings />
 
           <div className="rounded-2xl border-[3px] border-dashed border-[var(--poly-ink)]/40 bg-white/70 p-4 shadow-[3px_3px_0_rgba(28,36,48,0.12)]">

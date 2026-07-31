@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Fredoka, Nunito } from 'next/font/google';
 import { AudioProvider } from '@/components/audio/AudioProvider';
+import { AppProviders } from '@/components/providers/AppProviders';
 import { SettingsEntry } from '@/components/settings/SettingsEntry';
 import './globals.css';
 
@@ -32,10 +33,12 @@ export default function RootLayout({
       className={`${fredoka.variable} ${nunito.variable} h-full antialiased`}
     >
       <body className="relative flex min-h-full flex-col font-sans text-[var(--poly-ink)]">
-        <AudioProvider>
-          {children}
-          <SettingsEntry />
-        </AudioProvider>
+        <AppProviders>
+          <AudioProvider>
+            {children}
+            <SettingsEntry />
+          </AudioProvider>
+        </AppProviders>
       </body>
     </html>
   );

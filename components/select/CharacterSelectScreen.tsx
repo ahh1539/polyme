@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CreatorPreview } from '@/components/creator/CreatorPreview';
 import { CharacterCardPreview } from '@/components/select/CharacterCardPreview';
+import { useCharacterActions } from '@/components/characters/useCharacterActions';
 import {
   useSavedCharactersStore,
   type SavedCharacter,
@@ -29,14 +30,14 @@ export function CharacterSelectScreen({ brief = false }: CharacterSelectScreenPr
   const router = useRouter();
   const savedCharacters = useSavedCharactersStore((s) => s.savedCharacters);
   const loadSlot = useSavedCharactersStore((s) => s.loadSlot);
-  const renameSlot = useSavedCharactersStore((s) => s.renameSlot);
-  const deleteSlot = useSavedCharactersStore((s) => s.deleteSlot);
+  const { rename, remove, syncStatus, syncError } = useCharacterActions();
 
   const [hydrated, setHydrated] = useState(false);
   const [selectedIdState, setSelectedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
   const [confirmingDeleteId, setConfirmingDeleteId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     const finish = () => setHydrated(true);
@@ -82,20 +83,34 @@ export function CharacterSelectScreen({ brief = false }: CharacterSelectScreenPr
     setConfirmingDeleteId(null);
   };
 
-  const commitRename = (id: string) => {
-    renameSlot(id, draftName);
-    setEditingId(null);
+  const commitRename = async (id: string) => {
+    setActionError(null);
+    try {
+      await rename(id, draftName);
+      setEditingId(null);
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Could not rename this character.',
+      );
+    }
   };
 
-  const handleDelete = (id: string) => {
+  const handleDelete = async (id: string) => {
     if (confirmingDeleteId !== id) {
       setConfirmingDeleteId(id);
       return;
     }
-    deleteSlot(id);
-    setConfirmingDeleteId(null);
-    if (selectedId === id) {
-      setSelectedId(null);
+    setActionError(null);
+    try {
+      await remove(id);
+      setConfirmingDeleteId(null);
+      if (selectedId === id) {
+        setSelectedId(null);
+      }
+    } catch (error) {
+      setActionError(
+        error instanceof Error ? error.message : 'Could not delete this character.',
+      );
     }
   };
 
@@ -193,6 +208,22 @@ export function CharacterSelectScreen({ brief = false }: CharacterSelectScreenPr
           </Link>
         </header>
 
+        {syncStatus === 'syncing' ? (
+          <p className="rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)]/45 px-3 py-2 text-xs font-bold text-[var(--poly-ink)]">
+            Linking your local roster to your account…
+          </p>
+        ) : null}
+        {syncStatus === 'error' && syncError ? (
+          <p className="rounded-xl border-[3px] border-[var(--poly-coral-deep)] bg-[var(--poly-coral)]/10 px-3 py-2 text-xs font-bold text-[var(--poly-coral-deep)]">
+            {syncError}
+          </p>
+        ) : null}
+        {actionError ? (
+          <p role="alert" className="rounded-xl border-[3px] border-[var(--poly-coral-deep)] bg-[var(--poly-coral)]/10 px-3 py-2 text-xs font-bold text-[var(--poly-coral-deep)]">
+            {actionError}
+          </p>
+        ) : null}
+
         <div
           className={`grid gap-6 lg:items-start ${
             brief
@@ -213,7 +244,7 @@ export function CharacterSelectScreen({ brief = false }: CharacterSelectScreenPr
                       autoFocus
                       onChange={(e) => setDraftName(e.target.value)}
                       onKeyDown={(e) => {
-                        if (e.key === 'Enter') commitRename(selected.id);
+                        if (e.key === 'Enter') void commitRename(selected.id);
                         if (e.key === 'Escape') setEditingId(null);
                       }}
                       className="min-w-0 flex-1 rounded-xl border-[3px] border-[var(--poly-ink)] px-3 py-2 text-sm font-bold text-[var(--poly-ink)] outline-none focus:border-[var(--poly-coral)]"
@@ -222,7 +253,7 @@ export function CharacterSelectScreen({ brief = false }: CharacterSelectScreenPr
                     <div className="flex gap-1.5">
                       <button
                         type="button"
-                        onClick={() => commitRename(selected.id)}
+                        onClick={() => void commitRename(selected.id)}
                         className={chipClass}
                       >
                         Save
@@ -261,7 +292,7 @@ export function CharacterSelectScreen({ brief = false }: CharacterSelectScreenPr
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleDelete(selected.id)}
+                      onClick={() => void handleDelete(selected.id)}
                       onBlur={() => {
                         if (confirmingDeleteId === selected.id) {
                           setConfirmingDeleteId(null);

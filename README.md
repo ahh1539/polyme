@@ -1,36 +1,57 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PolyMe
 
-## Getting Started
+PolyMe is a playful character builder and battle setup app. Guests can build
+characters and keep them in the browser. Signing in adds a cloud roster and
+unlocks Character Forge, the AI character creator.
 
-First, run the development server:
+## Local development
 
 ```bash
+npm install
+cp .env.example .env.local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Open [http://localhost:3000](http://localhost:3000). Manual character creation
+and local saves work without account or database configuration.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Neon Auth and character storage
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+The app uses the existing Neon project for both managed Neon Auth and Neon
+Postgres. Enable Google as the social provider in Neon Auth, then add these
+values to `.env.local`:
 
-## Learn More
+```bash
+DATABASE_URL=            # Neon Postgres connection string
+NEON_AUTH_BASE_URL=      # Neon Auth endpoint for this project
+NEON_AUTH_COOKIE_SECRET= # openssl rand -base64 32
+```
 
-To learn more about Next.js, take a look at the following resources:
+Configure the deployed app URL in Neon Auth/Google OAuth as the callback origin
+for the `/api/auth` route. The managed `neon_auth` schema remains owned by Neon
+Auth; the app migration only creates `public.characters`.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Apply the app schema to the selected Neon database:
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm run db:migrate
+```
 
-## Deploy on Vercel
+After changing `lib/db/schema.ts`, generate and apply a new migration:
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+```bash
+npm run db:generate
+npm run db:migrate
+```
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+When a guest signs in, the local roster is imported once into that account.
+Later saves, renames, edits, and deletes are explicit actions and are scoped to
+the signed-in user. The roster keeps the existing 128-character limit.
+
+## Checks
+
+```bash
+npm run lint
+npm test
+npm run build
+```

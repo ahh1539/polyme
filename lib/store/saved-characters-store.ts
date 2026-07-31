@@ -5,78 +5,44 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 import { useAvatarStore } from '@/lib/store/avatar-store';
 import type { AvatarConfig } from '@/lib/avatar/types';
 import {
-  QUICK_NAME_MAX_LENGTH,
-  sanitizeAvatarConfig,
-} from '@/lib/avatar/validation';
+  characterDtoToSavedCharacter,
+  cleanCharacterName,
+  cloneConfig,
+  MAX_SAVED_CHARACTERS,
+  sanitizeSavedCharacters,
+  type CharacterDto,
+  type SavedCharacter,
+} from '@/lib/characters/types';
 
-export type SavedCharacter = {
-  id: string;
-  name: string;
-  savedAt: number;
-  config: AvatarConfig;
-};
+export type { SavedCharacter } from '@/lib/characters/types';
+export {
+  MAX_SAVED_CHARACTERS,
+  sanitizeSavedCharacters,
+} from '@/lib/characters/types';
+
+export type RosterSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
 
 type SavedCharactersState = {
   savedCharacters: SavedCharacter[];
+  syncedUserId: string | null;
+  syncStatus: RosterSyncStatus;
+  syncError: string | null;
   saveCurrentAsNew: (name?: string, config?: AvatarConfig) => string;
   updateSlot: (id: string, config: AvatarConfig, name?: string) => void;
   loadSlot: (id: string) => void;
   renameSlot: (id: string, name: string) => void;
   deleteSlot: (id: string) => void;
+  setCloudRoster: (userId: string, characters: CharacterDto[]) => void;
+  clearCloudRoster: () => void;
+  replaceSlot: (id: string, character: CharacterDto) => void;
+  setSyncState: (state: {
+    status: RosterSyncStatus;
+    error?: string | null;
+  }) => void;
 };
-
-const MAX_SAVED_CHARACTERS = 128;
 
 function createId(): string {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-}
-
-function cloneConfig(config: AvatarConfig): AvatarConfig {
-  return {
-    quick: { ...config.quick, traits: [...config.quick.traits] },
-    ...(config.advanced ? { advanced: { ...config.advanced } } : {}),
-    ...(config.brief ? { brief: { ...config.brief } } : {}),
-  };
-}
-
-function cleanSavedName(value: unknown): string | null {
-  if (typeof value !== 'string') return null;
-  const name = value.trim();
-  return name.length >= 1 && name.length <= QUICK_NAME_MAX_LENGTH ? name : null;
-}
-
-export function sanitizeSavedCharacters(value: unknown): SavedCharacter[] {
-  if (!Array.isArray(value)) return [];
-
-  const clean: SavedCharacter[] = [];
-  const seenIds = new Set<string>();
-  for (const candidate of value.slice(0, MAX_SAVED_CHARACTERS * 2)) {
-    if (typeof candidate !== 'object' || candidate === null || Array.isArray(candidate)) {
-      continue;
-    }
-    const record = candidate as Record<string, unknown>;
-    const id = typeof record.id === 'string' ? record.id.trim() : '';
-    const name = cleanSavedName(record.name);
-    const savedAt = record.savedAt;
-    const config = sanitizeAvatarConfig(record.config);
-    if (
-      !id ||
-      id.length > 128 ||
-      seenIds.has(id) ||
-      !name ||
-      typeof savedAt !== 'number' ||
-      !Number.isSafeInteger(savedAt) ||
-      savedAt < 0 ||
-      !config
-    ) {
-      continue;
-    }
-
-    seenIds.add(id);
-    clean.push({ id, name, savedAt, config });
-    if (clean.length >= MAX_SAVED_CHARACTERS) break;
-  }
-  return clean;
 }
 
 function ssrSafeStorage() {
@@ -96,6 +62,9 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
   persist(
     (set, get) => ({
       savedCharacters: [],
+      syncedUserId: null,
+      syncStatus: 'idle',
+      syncError: null,
 
       saveCurrentAsNew: (name, config) => {
         const source = config ?? useAvatarStore.getState().config;
@@ -103,11 +72,17 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
         const id = createId();
         const resolvedName =
           name?.trim() || cloned.quick.name?.trim() || 'Unnamed build';
+        const cleanName =
+          cleanCharacterName(resolvedName) ?? 'Unnamed build';
         const entry: SavedCharacter = {
           id,
-          name: resolvedName.slice(0, QUICK_NAME_MAX_LENGTH),
+          sourceKey: id,
+          name: cleanName,
           savedAt: Date.now(),
-          config: cloned,
+          config: {
+            ...cloned,
+            quick: { ...cloned.quick, name: cleanName },
+          },
         };
         set({
           savedCharacters: [entry, ...get().savedCharacters].slice(
@@ -121,48 +96,111 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
       updateSlot: (id, config, name) => {
         const cloned = cloneConfig(config);
         set({
-          savedCharacters: get().savedCharacters.map((s) => {
-            if (s.id !== id) return s;
-            const cleanName = cleanSavedName(name);
+          savedCharacters: get().savedCharacters.map((slot) => {
+            if (slot.id !== id) return slot;
+            const cleanName = cleanCharacterName(name);
+            const resolvedName = cleanName ?? slot.name;
             return {
-              ...s,
-              config: cloned,
+              ...slot,
+              name: resolvedName,
+              config: {
+                ...cloned,
+                quick: { ...cloned.quick, name: resolvedName },
+              },
               savedAt: Date.now(),
-              ...(cleanName ? { name: cleanName } : {}),
             };
           }),
         });
       },
 
       loadSlot: (id) => {
-        const slot = get().savedCharacters.find((s) => s.id === id);
+        const slot = get().savedCharacters.find((character) => character.id === id);
         if (!slot) return;
         useAvatarStore.getState().setConfig(cloneConfig(slot.config));
       },
 
       renameSlot: (id, name) => {
-        const trimmed = cleanSavedName(name);
+        const trimmed = cleanCharacterName(name);
         if (!trimmed) return;
         set({
-          savedCharacters: get().savedCharacters.map((s) =>
-            s.id === id ? { ...s, name: trimmed } : s,
+          savedCharacters: get().savedCharacters.map((slot) =>
+            slot.id === id
+              ? {
+                  ...slot,
+                  name: trimmed,
+                  config: {
+                    ...cloneConfig(slot.config),
+                    quick: { ...slot.config.quick, name: trimmed },
+                  },
+                  savedAt: Date.now(),
+                }
+              : slot,
           ),
         });
       },
 
       deleteSlot: (id) => {
-        set({ savedCharacters: get().savedCharacters.filter((s) => s.id !== id) });
+        set({
+          savedCharacters: get().savedCharacters.filter(
+            (slot) => slot.id !== id,
+          ),
+        });
+      },
+
+      setCloudRoster: (userId, characters) => {
+        const savedCharacters = sanitizeSavedCharacters(
+          characters.map(characterDtoToSavedCharacter),
+        );
+        set({
+          savedCharacters,
+          syncedUserId: userId,
+          syncStatus: 'synced',
+          syncError: null,
+        });
+      },
+
+      clearCloudRoster: () => {
+        if (!get().syncedUserId) return;
+        set({
+          savedCharacters: [],
+          syncedUserId: null,
+          syncStatus: 'idle',
+          syncError: null,
+        });
+      },
+
+      replaceSlot: (id, character) => {
+        const replacement = characterDtoToSavedCharacter(character);
+        set({
+          savedCharacters: get().savedCharacters.map((slot) =>
+            slot.id === id ? replacement : slot,
+          ),
+        });
+      },
+
+      setSyncState: ({ status, error = null }) => {
+        set({ syncStatus: status, syncError: error });
       },
     }),
     {
       name: 'polyme-saved-characters',
       storage: ssrSafeStorage(),
-      partialize: (state) => ({ savedCharacters: state.savedCharacters }),
+      partialize: (state) => ({
+        savedCharacters: state.savedCharacters,
+        syncedUserId: state.syncedUserId,
+      }),
       merge: (persisted, current) => {
-        const p = (persisted ?? {}) as Partial<{ savedCharacters: unknown }>;
+        const p = (persisted ?? {}) as Partial<{
+          savedCharacters: unknown;
+          syncedUserId: unknown;
+        }>;
         return {
           ...current,
           savedCharacters: sanitizeSavedCharacters(p.savedCharacters),
+          syncedUserId:
+            typeof p.syncedUserId === 'string' && p.syncedUserId.trim()
+              ? p.syncedUserId
+              : null,
         };
       },
     },

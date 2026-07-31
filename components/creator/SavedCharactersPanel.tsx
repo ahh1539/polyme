@@ -3,7 +3,10 @@
 import { useState } from 'react';
 import type { AvatarConfig } from '@/lib/avatar/types';
 import { useAvatarStore } from '@/lib/store/avatar-store';
-import { useSavedCharactersStore } from '@/lib/store/saved-characters-store';
+import {
+  useSavedCharactersStore,
+  type RosterSyncStatus,
+} from '@/lib/store/saved-characters-store';
 
 const rowButtonClass =
   'rounded-lg border-[2px] border-[var(--poly-ink)] px-2.5 py-1 text-xs font-bold uppercase tracking-wide text-[var(--poly-ink)] transition-colors hover:bg-[var(--poly-ink)] hover:text-white';
@@ -26,9 +29,11 @@ export type SavedCharactersPanelProps = {
   onLoadSlot: (slotId: string) => void;
   onSaveActive: () => void;
   onSaveAsNew: () => void;
-  /** Cleared when the active slot is deleted. */
-  onClearActive?: () => void;
+  onRename: (slotId: string, name: string) => void | Promise<void>;
+  onDelete: (slotId: string) => void | Promise<void>;
   justSaved?: boolean;
+  syncStatus?: RosterSyncStatus;
+  syncError?: string | null;
 };
 
 export function SavedCharactersPanel({
@@ -38,14 +43,15 @@ export function SavedCharactersPanel({
   onLoadSlot,
   onSaveActive,
   onSaveAsNew,
-  onClearActive,
+  onRename,
+  onDelete,
   justSaved = false,
+  syncStatus = 'idle',
+  syncError = null,
 }: SavedCharactersPanelProps) {
   const setQuick = useAvatarStore((s) => s.setQuick);
   const storedConfig = useAvatarStore((s) => s.config);
   const savedCharacters = useSavedCharactersStore((s) => s.savedCharacters);
-  const renameSlot = useSavedCharactersStore((s) => s.renameSlot);
-  const deleteSlot = useSavedCharactersStore((s) => s.deleteSlot);
 
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draftName, setDraftName] = useState('');
@@ -76,15 +82,14 @@ export function SavedCharactersPanel({
   };
 
   const commitRename = (id: string) => {
-    renameSlot(id, draftName);
+    void onRename(id, draftName);
     setRenamingId(null);
   };
 
   const handleDeleteClick = (id: string) => {
     if (confirmingDeleteId === id) {
-      deleteSlot(id);
+      void onDelete(id);
       setConfirmingDeleteId(null);
-      if (id === activeSlotId) onClearActive?.();
     } else {
       setConfirmingDeleteId(id);
     }
@@ -118,6 +123,17 @@ export function SavedCharactersPanel({
           </p>
         ) : null}
 
+        {syncStatus === 'syncing' ? (
+          <p className="rounded-lg border-[2px] border-[var(--poly-ink)] bg-[var(--poly-banana)]/45 px-3 py-2 text-xs font-bold text-[var(--poly-ink)]">
+            Linking your local roster to your account…
+          </p>
+        ) : null}
+        {syncStatus === 'error' && syncError ? (
+          <p className="rounded-lg border-[2px] border-[var(--poly-coral-deep)] bg-[var(--poly-coral)]/10 px-3 py-2 text-xs font-bold text-[var(--poly-coral-deep)]">
+            {syncError}
+          </p>
+        ) : null}
+
         <div className="flex flex-col gap-2 sm:flex-row">
           <input
             type="text"
@@ -132,6 +148,7 @@ export function SavedCharactersPanel({
             <button
               type="button"
               onClick={onSaveActive}
+              disabled={syncStatus === 'syncing'}
               className="inline-flex items-center justify-center rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-sky)] px-4 py-2 text-sm font-bold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-[1px_1px_0_var(--poly-ink)]"
             >
               {justSaved ? 'Saved!' : `Save ${activeSlot.name}`}
@@ -140,6 +157,7 @@ export function SavedCharactersPanel({
           <button
             type="button"
             onClick={onSaveAsNew}
+            disabled={syncStatus === 'syncing'}
             className="inline-flex items-center justify-center rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] px-4 py-2 text-sm font-bold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-[1px_1px_0_var(--poly-ink)]"
           >
             Save as new

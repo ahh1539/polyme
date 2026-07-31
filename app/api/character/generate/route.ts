@@ -1,4 +1,5 @@
 import { ZodError } from 'zod';
+import { authErrorResponse, requireUser } from '@/lib/auth/server';
 import {
   CharacterForgeConfigurationError,
   generateCharacterDraft,
@@ -60,6 +61,16 @@ function isAbortError(error: unknown): boolean {
 }
 
 export async function POST(request: Request): Promise<Response> {
+  let user: Awaited<ReturnType<typeof requireUser>>;
+  try {
+    user = await requireUser();
+  } catch (error) {
+    return (
+      authErrorResponse(error) ??
+      jsonError('Account services are not available right now.', 503)
+    );
+  }
+
   if (!isJsonContentType(request)) {
     return jsonError('Content-Type must be application/json.', 415);
   }
@@ -68,7 +79,9 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError('Character request is too large.', 413);
   }
 
-  const rateLimit = characterRateLimiter.check(characterRateLimitKey(request));
+  const rateLimit = characterRateLimiter.check(
+    characterRateLimitKey(request, user.id),
+  );
   if (!rateLimit.allowed) {
     return jsonError('Too many character requests. Please try again shortly.', 429, {
       'Retry-After': String(rateLimit.retryAfterSeconds),

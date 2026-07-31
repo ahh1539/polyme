@@ -101,6 +101,7 @@ describe('persisted state sanitization', () => {
     const clean = sanitizeSavedCharacters(candidates);
     expect(clean).toHaveLength(128);
     expect(clean[0]?.name).toBe('Fighter 0');
+    expect(clean[0]?.sourceKey).toBe('slot-0');
     expect(new Set(clean.map((slot) => slot.id)).size).toBe(clean.length);
     expect(clean.some((slot) => slot.id === 'unsafe')).toBe(false);
   });

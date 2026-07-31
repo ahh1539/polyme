@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import type { CharacterDraft, CharacterDraftResponse } from '@/lib/ai/types';
+import { AuthGate } from '@/components/auth/AuthGate';
+import { SignInPrompt } from '@/components/auth/SignInPrompt';
 import { CharacterAIComposer } from '@/components/creator/CharacterAIComposer';
 import { AdvancedStatsPanel } from '@/components/creator/AdvancedStatsPanel';
 import { CreatorPreview } from '@/components/creator/CreatorPreview';
@@ -17,6 +19,7 @@ import {
 } from '@/lib/avatar';
 import { useAvatarStore } from '@/lib/store/avatar-store';
 import { useSavedCharactersStore } from '@/lib/store/saved-characters-store';
+import { useCharacterActions } from '@/components/characters/useCharacterActions';
 
 export type CharacterCreatorProps = {
   onContinue?: () => void;
@@ -92,9 +95,10 @@ export function CharacterCreator({
   const storedName = useAvatarStore((s) => s.config.quick.name) ?? 'PolyMe';
   const config = useAvatarStore((s) => s.config);
   const loadSlot = useSavedCharactersStore((s) => s.loadSlot);
-  const updateSlot = useSavedCharactersStore((s) => s.updateSlot);
-  const saveCurrentAsNew = useSavedCharactersStore((s) => s.saveCurrentAsNew);
   const savedCharacters = useSavedCharactersStore((s) => s.savedCharacters);
+  const syncStatus = useSavedCharactersStore((s) => s.syncStatus);
+  const syncError = useSavedCharactersStore((s) => s.syncError);
+  const { saveAsNew, update, rename, remove } = useCharacterActions();
 
   /** Single source of truth for “which roster build am I editing?” */
   const [activeSlotId, setActiveSlotId] = useState<string | null>(editingSlotId);
@@ -112,6 +116,7 @@ export function CharacterCreator({
   >(null);
   const [isGenerating, setIsGenerating] = useState(false);
   const [forgeError, setForgeError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const generatingRef = useRef(false);
   const requestIdRef = useRef(0);
@@ -280,20 +285,34 @@ export function CharacterCreator({
     [cancelForgeRequest, clearPendingDraft, loadSlot],
   );
 
-  const handleSaveActive = useCallback(() => {
+  const handleSaveActive = useCallback(async () => {
     if (!activeSlotKey || !activeSlot) return;
     const toSave = resolveConfigToPersist();
     const label = toSave.quick.name?.trim() || activeSlot.name;
-    updateSlot(activeSlotKey, toSave, label);
-    flashSaved();
-  }, [activeSlot, activeSlotKey, flashSaved, resolveConfigToPersist, updateSlot]);
+    setSaveError(null);
+    try {
+      await update(activeSlotKey, toSave, label);
+      flashSaved();
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : 'Could not save this character.',
+      );
+    }
+  }, [activeSlot, activeSlotKey, flashSaved, resolveConfigToPersist, update]);
 
-  const handleSaveAsNew = useCallback(() => {
+  const handleSaveAsNew = useCallback(async () => {
     const toSave = resolveConfigToPersist();
-    const id = saveCurrentAsNew(toSave.quick.name, toSave);
-    setActiveSlotId(id);
-    flashSaved();
-  }, [flashSaved, resolveConfigToPersist, saveCurrentAsNew]);
+    setSaveError(null);
+    try {
+      const id = await saveAsNew(toSave.quick.name, toSave);
+      setActiveSlotId(id);
+      flashSaved();
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : 'Could not save this character.',
+      );
+    }
+  }, [flashSaved, resolveConfigToPersist, saveAsNew]);
 
   const handleRandomize = useCallback(() => {
     cancelForgeRequest();
@@ -342,18 +361,33 @@ export function CharacterCreator({
           </div>
 
           <div className="poly-fade-up" style={{ animationDelay: '160ms' }}>
-            <CharacterAIComposer
-              prompt={prompt}
-              draft={pendingDraft}
-              evaluation={pendingEvaluation}
-              provider={pendingProvider}
-              isGenerating={isGenerating}
-              error={forgeError}
-              onPromptChange={setPrompt}
-              onGenerate={handleGenerate}
-              onApply={handleApplyDraft}
-              onDiscard={handleDiscardDraft}
-            />
+            <AuthGate
+              loading={
+                <div className="rounded-2xl border-[3px] border-[var(--poly-ink)] bg-white/85 p-5 text-sm font-bold text-[var(--poly-ink-muted)] shadow-[4px_4px_0_var(--poly-ink)]">
+                  Checking your account before opening Character Forge…
+                </div>
+              }
+              fallback={
+                <SignInPrompt
+                  heading="Unlock Character Forge"
+                  body="Sign in with Google to generate and refine characters with AI. Manual creation stays open to everyone."
+                  callbackUrl="/create"
+                />
+              }
+            >
+              <CharacterAIComposer
+                prompt={prompt}
+                draft={pendingDraft}
+                evaluation={pendingEvaluation}
+                provider={pendingProvider}
+                isGenerating={isGenerating}
+                error={forgeError}
+                onPromptChange={setPrompt}
+                onGenerate={handleGenerate}
+                onApply={handleApplyDraft}
+                onDiscard={handleDiscardDraft}
+              />
+            </AuthGate>
           </div>
         </aside>
 
@@ -399,9 +433,37 @@ export function CharacterCreator({
             onLoadSlot={handleLoadSlot}
             onSaveActive={handleSaveActive}
             onSaveAsNew={handleSaveAsNew}
-            onClearActive={() => setActiveSlotId(null)}
+            onRename={async (id, nextName) => {
+              try {
+                setSaveError(null);
+                await rename(id, nextName);
+              } catch (error) {
+                setSaveError(
+                  error instanceof Error ? error.message : 'Could not rename this character.',
+                );
+              }
+            }}
+            onDelete={async (id) => {
+              try {
+                setSaveError(null);
+                await remove(id);
+                if (id === activeSlotKey) setActiveSlotId(null);
+              } catch (error) {
+                setSaveError(
+                  error instanceof Error ? error.message : 'Could not delete this character.',
+                );
+              }
+            }}
             justSaved={justSaved}
+            syncStatus={syncStatus}
+            syncError={syncError}
           />
+
+          {saveError ? (
+            <p role="alert" className="rounded-xl border-[2px] border-[var(--poly-coral-deep)] bg-[var(--poly-coral)]/10 px-3 py-2 text-xs font-bold text-[var(--poly-coral-deep)]">
+              {saveError}
+            </p>
+          ) : null}
 
           <div className="flex flex-col gap-3 border-t-[3px] border-dashed border-[var(--poly-ink)]/25 pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <button

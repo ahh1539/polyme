@@ -1,4 +1,30 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+const mockRequireUser = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    id: 'test-user',
+    name: 'Test User',
+    email: 'test@example.com',
+  }),
+);
+
+vi.mock('@/lib/auth/server', () => ({
+  requireUser: mockRequireUser,
+  authErrorResponse: (error: unknown) => {
+    if (
+      typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      (error as { code?: unknown }).code === 'AUTH_REQUIRED'
+    ) {
+      return Response.json(
+        { error: 'Sign in is required for this action.', code: 'AUTH_REQUIRED' },
+        { status: 401 },
+      );
+    }
+    return null;
+  },
+}));
 import { computeCombatAttrs, computeMeLO, OUTFIT_COLORS } from '@/lib/avatar';
 import { defaultAvatarConfig } from '@/lib/avatar/defaults';
 import { POST } from '@/app/api/character/generate/route';
@@ -18,6 +44,11 @@ const originalKey = process.env.OPENAI_API_KEY;
 const originalTrustCf = process.env.POLYME_TRUST_CLOUDFLARE;
 
 afterEach(() => {
+  mockRequireUser.mockReset().mockResolvedValue({
+    id: 'test-user',
+    name: 'Test User',
+    email: 'test@example.com',
+  });
   if (originalProvider === undefined) delete process.env.POLYME_CHARACTER_AI_PROVIDER;
   else process.env.POLYME_CHARACTER_AI_PROVIDER = originalProvider;
   if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
@@ -131,6 +162,23 @@ describe('Character Forge contracts', () => {
     expect(payload.draft.config.quick.hairStyle).toBe('bald');
   });
 
+  it('requires a signed-in user before Character Forge work begins', async () => {
+    mockRequireUser.mockRejectedValueOnce({ code: 'AUTH_REQUIRED' });
+    const response = await POST(
+      new Request('http://polyme.test/api/character/generate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ prompt: 'A tiny champion', mode: 'create' }),
+      }),
+    );
+
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({
+      error: 'Sign in is required for this action.',
+      code: 'AUTH_REQUIRED',
+    });
+  });
+
   it('rejects unsupported and oversized bodies before generation', async () => {
     process.env.POLYME_CHARACTER_AI_PROVIDER = 'fixture';
 
@@ -209,6 +257,9 @@ describe('Character Forge contracts', () => {
       },
     });
     expect(characterRateLimitKey(spoofed)).toBe('192.0.2.10');
+    expect(characterRateLimitKey(spoofed, 'user-123')).toBe(
+      'user:user-123|client:192.0.2.10',
+    );
 
     process.env.POLYME_TRUST_CLOUDFLARE = '1';
     expect(characterRateLimitKey(spoofed)).toBe('203.0.113.50');
