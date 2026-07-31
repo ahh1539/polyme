@@ -100,13 +100,27 @@ function plausibleAddress(value: string | null): string | null {
   return /^[0-9a-f:.]+$/i.test(candidate) ? candidate.toLowerCase() : null;
 }
 
+/**
+ * Derive a client bucket from platform-injected headers only.
+ *
+ * `cf-connecting-ip` is intentionally not trusted by default — without
+ * Cloudflare in front of the app it is fully client-controlled and would
+ * make per-client limits inert. Set POLYME_TRUST_CLOUDFLARE=1 when the
+ * deployment actually terminates TLS at Cloudflare.
+ */
 export function characterRateLimitKey(request: Request): string {
+  if (process.env.POLYME_TRUST_CLOUDFLARE === '1') {
+    const cloudflare = plausibleAddress(
+      request.headers.get('cf-connecting-ip'),
+    )
+    if (cloudflare) return cloudflare
+  }
+
   return (
-    plausibleAddress(request.headers.get('cf-connecting-ip')) ??
     plausibleAddress(request.headers.get('x-real-ip')) ??
     plausibleAddress(request.headers.get('x-forwarded-for')) ??
     '__unknown__'
-  );
+  )
 }
 
 export const characterRateLimiter = new CharacterRateLimiter();

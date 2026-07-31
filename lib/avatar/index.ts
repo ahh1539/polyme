@@ -18,6 +18,7 @@ export {
   defaultAvatarConfig,
   defaultQuickStats,
   randomizeAvatarConfig,
+  OUTFIT_COLORS,
 } from './defaults';
 
 export {

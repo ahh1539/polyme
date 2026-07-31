@@ -50,6 +50,15 @@ function declaredBodyIsTooLarge(request: Request): boolean {
   return Number(raw) > MAX_REQUEST_BYTES;
 }
 
+function isAbortError(error: unknown): boolean {
+  return (
+    (error instanceof Error && error.name === 'AbortError') ||
+    (typeof DOMException !== 'undefined' &&
+      error instanceof DOMException &&
+      error.name === 'AbortError')
+  );
+}
+
 export async function POST(request: Request): Promise<Response> {
   if (!isJsonContentType(request)) {
     return jsonError('Content-Type must be application/json.', 415);
@@ -74,14 +83,23 @@ export async function POST(request: Request): Promise<Response> {
       return jsonError('Character request is too large.', 413);
     }
     if (error instanceof InvalidJsonBodyError) {
+      // Keep stream/network read failures distinct from malformed JSON.
+      if (error.message === 'Could not read the request body.') {
+        return jsonError(error.message, 400);
+      }
       return jsonError('Invalid character request.', 400);
     }
     return jsonError('Invalid character request.', 400);
   }
 
   try {
-    return Response.json(await generateCharacterDraft(body));
+    return Response.json(
+      await generateCharacterDraft(body, { abortSignal: request.signal }),
+    );
   } catch (error) {
+    if (request.signal.aborted || isAbortError(error)) {
+      return new Response(null, { status: 204 });
+    }
     if (error instanceof ZodError) {
       return jsonError('Invalid character request.', 400);
     }

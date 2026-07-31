@@ -27,7 +27,7 @@ const HAIR_COLORS = [
   '#2a9d8f',
 ] as const;
 
-const OUTFIT_COLORS = [
+export const OUTFIT_COLORS = [
   '#ef476f',
   '#ffd166',
   '#06d6a0',

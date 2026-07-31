@@ -9,6 +9,7 @@ import type {
   QuickStats,
   Trait,
 } from '@/lib/avatar';
+import { OUTFIT_COLORS } from '@/lib/avatar';
 import { useAvatarStore } from '@/lib/store/avatar-store';
 
 const SKIN_TONES = [
@@ -28,15 +29,6 @@ const HAIR_COLORS = [
   '#d4d4d4',
   '#e85d04',
   '#2a9d8f',
-] as const;
-
-const OUTFIT_COLORS = [
-  '#ef476f',
-  '#ffd166',
-  '#06d6a0',
-  '#118ab2',
-  '#073b4c',
-  '#f78c6b',
 ] as const;
 
 const BUILDS: Build[] = ['slim', 'average', 'stocky', 'tank'];

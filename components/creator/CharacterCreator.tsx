@@ -25,6 +25,63 @@ export type CharacterCreatorProps = {
   editingSlotId?: string | null;
 };
 
+type ForgeHttpError = Error & {
+  status: number;
+  retryAfterSeconds?: number;
+};
+
+async function forgeHttpError(response: Response): Promise<ForgeHttpError> {
+  let message = 'Character Forge request failed';
+  try {
+    const data = (await response.json()) as { error?: unknown };
+    if (typeof data.error === 'string' && data.error.trim()) {
+      message = data.error.trim();
+    }
+  } catch {
+    // Keep the generic fallback when the body isn't JSON.
+  }
+
+  const error = new Error(message) as ForgeHttpError;
+  error.status = response.status;
+  const retryAfter = response.headers.get('Retry-After');
+  if (retryAfter && /^\d+$/.test(retryAfter)) {
+    error.retryAfterSeconds = Number(retryAfter);
+  }
+  return error;
+}
+
+function forgeErrorMessage(error: unknown): string {
+  if (error && typeof error === 'object' && 'status' in error) {
+    const status = (error as ForgeHttpError).status;
+    const message =
+      error instanceof Error ? error.message : 'Character Forge request failed';
+    if (status === 429) {
+      const retryAfterSeconds = (error as ForgeHttpError).retryAfterSeconds;
+      return retryAfterSeconds
+        ? `Too many character requests. Try again in ${retryAfterSeconds}s.`
+        : message;
+    }
+    if (
+      status === 503 ||
+      status === 502 ||
+      status === 413 ||
+      status === 415 ||
+      (status >= 400 && message !== 'Character Forge request failed')
+    ) {
+      return message;
+    }
+  }
+
+  if (
+    error instanceof Error &&
+    error.message.includes('incomplete draft')
+  ) {
+    return 'The Forge hit a snag. Try a shorter character brief and give it another swing.';
+  }
+
+  return 'The Forge hit a snag. Try a shorter character brief and give it another swing.';
+}
+
 export function CharacterCreator({
   onContinue,
   continueHref = '/setup',
@@ -141,7 +198,9 @@ export function CharacterCreator({
         signal: controller.signal,
       });
 
-      if (!response.ok) throw new Error('Character Forge request failed');
+      if (!response.ok) {
+        throw await forgeHttpError(response);
+      }
 
       const result = (await response.json()) as CharacterDraftResponse;
       if (!result?.draft?.config || !result.draft.concept) {
@@ -155,9 +214,7 @@ export function CharacterCreator({
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') return;
       if (requestId !== requestIdRef.current) return;
-      setForgeError(
-        'The Forge hit a snag. Try a shorter character brief and give it another swing.',
-      );
+      setForgeError(forgeErrorMessage(error));
     } finally {
       if (requestId === requestIdRef.current) {
         generatingRef.current = false;

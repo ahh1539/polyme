@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { computeCombatAttrs, computeMeLO } from '@/lib/avatar';
+import { computeCombatAttrs, computeMeLO, OUTFIT_COLORS } from '@/lib/avatar';
 import { defaultAvatarConfig } from '@/lib/avatar/defaults';
 import { POST } from '@/app/api/character/generate/route';
 import { generateFixtureDraft } from '@/lib/ai/fixture';
-import { CharacterRateLimiter } from '@/lib/ai/rate-limit';
+import {
+  CharacterRateLimiter,
+  characterRateLimitKey,
+} from '@/lib/ai/rate-limit';
 import {
   characterGenerationRequestSchema,
   generatedCharacterDraftSchema,
@@ -12,12 +15,15 @@ import { generateCharacterDraft } from '@/lib/ai/service';
 
 const originalProvider = process.env.POLYME_CHARACTER_AI_PROVIDER;
 const originalKey = process.env.OPENAI_API_KEY;
+const originalTrustCf = process.env.POLYME_TRUST_CLOUDFLARE;
 
 afterEach(() => {
   if (originalProvider === undefined) delete process.env.POLYME_CHARACTER_AI_PROVIDER;
   else process.env.POLYME_CHARACTER_AI_PROVIDER = originalProvider;
   if (originalKey === undefined) delete process.env.OPENAI_API_KEY;
   else process.env.OPENAI_API_KEY = originalKey;
+  if (originalTrustCf === undefined) delete process.env.POLYME_TRUST_CLOUDFLARE;
+  else process.env.POLYME_TRUST_CLOUDFLARE = originalTrustCf;
 });
 
 describe('Character Forge contracts', () => {
@@ -192,5 +198,47 @@ describe('Character Forge contracts', () => {
       retryAfterSeconds: 1,
     });
     expect(limiter.check('client-a', 11_001)).toEqual({ allowed: true });
+  });
+
+  it('ignores spoofable cf-connecting-ip unless Cloudflare trust is enabled', () => {
+    delete process.env.POLYME_TRUST_CLOUDFLARE;
+    const spoofed = new Request('http://polyme.test/api/character/generate', {
+      headers: {
+        'cf-connecting-ip': '203.0.113.50',
+        'x-real-ip': '192.0.2.10',
+      },
+    });
+    expect(characterRateLimitKey(spoofed)).toBe('192.0.2.10');
+
+    process.env.POLYME_TRUST_CLOUDFLARE = '1';
+    expect(characterRateLimitKey(spoofed)).toBe('203.0.113.50');
+  });
+
+  it('keeps randomize outfit colors selectable in the creator palette', () => {
+    expect(OUTFIT_COLORS).toContain('#9b5de5');
+  });
+
+  it('returns a shaped 503 when the forge is not configured', async () => {
+    process.env.POLYME_CHARACTER_AI_PROVIDER = 'openai';
+    delete process.env.OPENAI_API_KEY;
+
+    const response = await POST(
+      new Request('http://polyme.test/api/character/generate', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-real-ip': '192.0.2.88',
+        },
+        body: JSON.stringify({
+          prompt: 'A polite neon robot',
+          mode: 'create',
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Character Forge is not configured yet.',
+    });
   });
 });

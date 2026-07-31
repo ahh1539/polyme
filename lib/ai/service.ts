@@ -19,7 +19,8 @@ import type { CharacterDraft, CharacterDraftResponse } from './types';
 
 const DEFAULT_OPENAI_MODEL = 'gpt-5.6-luna';
 const CHARACTER_GENERATION_TIMEOUT_MS = 30_000;
-const CHARACTER_GENERATION_MAX_RETRIES = 2;
+/** Keep retries inside the route maxDuration (60s). */
+const CHARACTER_GENERATION_MAX_RETRIES = 1;
 
 type CharacterGenerationRequestOptions = {
   abortSignal?: AbortSignal;
