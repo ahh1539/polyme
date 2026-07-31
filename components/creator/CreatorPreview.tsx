@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense } from 'react';
+import { Suspense, type ReactNode } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Environment, OrbitControls } from '@react-three/drei';
 import { avatarToMeshParams } from '@/lib/avatar';
@@ -62,9 +62,15 @@ export type CreatorPreviewProps = {
   compact?: boolean;
   /** Optional draft config. When absent, the live Zustand config is rendered. */
   config?: AvatarConfig;
+  /** Overlay content (e.g. MeLO HUD) rendered above the 3D canvas. */
+  children?: ReactNode;
 };
 
-export function CreatorPreview({ compact = false, config: previewConfig }: CreatorPreviewProps) {
+export function CreatorPreview({
+  compact = false,
+  config: previewConfig,
+  children,
+}: CreatorPreviewProps) {
   const storeConfig = useAvatarStore((s) => s.config);
   const config = previewConfig ?? storeConfig;
 
@@ -73,7 +79,9 @@ export function CreatorPreview({ compact = false, config: previewConfig }: Creat
       className={`creator-preview relative w-full overflow-hidden rounded-[1.75rem] border-[4px] border-[var(--poly-ink)] bg-[linear-gradient(165deg,#e8f6ff_0%,#fff6d6_55%,#ffe0d6_100%)] shadow-[6px_6px_0_var(--poly-ink)] ${
         compact
           ? 'h-[240px] sm:h-[280px]'
-          : 'h-[320px] sm:h-[380px]'
+          : children
+            ? 'h-[360px] sm:h-[420px]'
+            : 'h-[320px] sm:h-[380px]'
       }`}
     >
       <Suspense fallback={<PreviewFallback />}>
@@ -91,6 +99,7 @@ export function CreatorPreview({ compact = false, config: previewConfig }: Creat
         aria-hidden
         className="pointer-events-none absolute inset-0 rounded-[1.5rem] ring-1 ring-inset ring-white/40"
       />
+      {children}
     </div>
   );
 }

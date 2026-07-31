@@ -21,7 +21,7 @@ import { useSavedCharactersStore } from '@/lib/store/saved-characters-store';
 export type CharacterCreatorProps = {
   onContinue?: () => void;
   continueHref?: string;
-  /** When set (e.g. `/create?slot=`), enables update-existing-slot save. */
+  /** Initial roster slot from `/create?slot=` — Load also activates a slot. */
   editingSlotId?: string | null;
 };
 
@@ -34,12 +34,16 @@ export function CharacterCreator({
   const setConfig = useAvatarStore((s) => s.setConfig);
   const storedName = useAvatarStore((s) => s.config.quick.name) ?? 'PolyMe';
   const config = useAvatarStore((s) => s.config);
+  const loadSlot = useSavedCharactersStore((s) => s.loadSlot);
   const updateSlot = useSavedCharactersStore((s) => s.updateSlot);
-  const editingSlot = useSavedCharactersStore((s) =>
-    editingSlotId
-      ? s.savedCharacters.find((c) => c.id === editingSlotId)
-      : undefined,
-  );
+  const saveCurrentAsNew = useSavedCharactersStore((s) => s.saveCurrentAsNew);
+  const savedCharacters = useSavedCharactersStore((s) => s.savedCharacters);
+
+  /** Single source of truth for “which roster build am I editing?” */
+  const [activeSlotId, setActiveSlotId] = useState<string | null>(editingSlotId);
+  const [justSaved, setJustSaved] = useState(false);
+  const justSavedTimer = useRef<number | null>(null);
+
   const [prompt, setPrompt] = useState('');
   const [pendingDraft, setPendingDraft] = useState<CharacterDraft | null>(null);
   const [pendingEvaluation, setPendingEvaluation] = useState<
@@ -55,12 +59,30 @@ export function CharacterCreator({
   const requestIdRef = useRef(0);
 
   useEffect(() => {
+    setActiveSlotId(editingSlotId);
+  }, [editingSlotId]);
+
+  useEffect(() => {
     return () => {
       abortRef.current?.abort();
       requestIdRef.current += 1;
       generatingRef.current = false;
+      if (justSavedTimer.current) window.clearTimeout(justSavedTimer.current);
     };
   }, []);
+
+  const activeSlot = activeSlotId
+    ? savedCharacters.find((c) => c.id === activeSlotId)
+    : undefined;
+
+  // Slot deleted out from under us
+  useEffect(() => {
+    if (activeSlotId && !activeSlot) setActiveSlotId(null);
+  }, [activeSlot, activeSlotId]);
+
+  const workingConfig = pendingDraft?.config ?? null;
+  const displayConfig = workingConfig ?? config;
+  const name = displayConfig.quick.name ?? storedName;
 
   const clearPendingDraft = useCallback(() => {
     setPendingDraft(null);
@@ -68,6 +90,23 @@ export function CharacterCreator({
     setPendingProvider(null);
     setForgeError(null);
   }, []);
+
+  const flashSaved = useCallback(() => {
+    setJustSaved(true);
+    if (justSavedTimer.current) window.clearTimeout(justSavedTimer.current);
+    justSavedTimer.current = window.setTimeout(() => setJustSaved(false), 1600);
+  }, []);
+
+  /** Apply pending AI draft into the store (if any) and return the config to persist. */
+  const resolveConfigToPersist = useCallback((): AvatarConfig => {
+    const toSave = pendingDraft?.config ?? config;
+    if (pendingDraft) {
+      setConfig(toSave);
+      setPrompt('');
+      clearPendingDraft();
+    }
+    return toSave;
+  }, [clearPendingDraft, config, pendingDraft, setConfig]);
 
   const handleGenerate = useCallback(async (
     requestedMode: 'create' | 'refine' = 'create',
@@ -153,7 +192,6 @@ export function CharacterCreator({
     clearPendingDraft();
   }, [cancelForgeRequest, clearPendingDraft, pendingDraft, setConfig]);
 
-  /** Persist what the user is looking at — apply pending AI draft into the store first. */
   const commitWorkingConfig = useCallback(
     (next?: AvatarConfig) => {
       const draft = next ?? pendingDraft?.config;
@@ -171,9 +209,37 @@ export function CharacterCreator({
     clearPendingDraft();
   }, [cancelForgeRequest, clearPendingDraft]);
 
+  const handleLoadSlot = useCallback(
+    (slotId: string) => {
+      cancelForgeRequest();
+      clearPendingDraft();
+      loadSlot(slotId);
+      setActiveSlotId(slotId);
+      setJustSaved(false);
+    },
+    [cancelForgeRequest, clearPendingDraft, loadSlot],
+  );
+
+  const handleSaveActive = useCallback(() => {
+    if (!activeSlotId || !activeSlot) return;
+    const toSave = resolveConfigToPersist();
+    const label = toSave.quick.name?.trim() || activeSlot.name;
+    updateSlot(activeSlotId, toSave, label);
+    flashSaved();
+  }, [activeSlot, activeSlotId, flashSaved, resolveConfigToPersist, updateSlot]);
+
+  const handleSaveAsNew = useCallback(() => {
+    const toSave = resolveConfigToPersist();
+    const id = saveCurrentAsNew(toSave.quick.name, toSave);
+    setActiveSlotId(id);
+    flashSaved();
+  }, [flashSaved, resolveConfigToPersist, saveCurrentAsNew]);
+
   const handleRandomize = useCallback(() => {
     cancelForgeRequest();
     clearPendingDraft();
+    setActiveSlotId(null);
+    setJustSaved(false);
     randomize();
   }, [cancelForgeRequest, clearPendingDraft, randomize]);
 
@@ -182,115 +248,138 @@ export function CharacterCreator({
     onContinue?.();
   }, [commitWorkingConfig, onContinue]);
 
-  const name = pendingDraft?.config.quick.name ?? storedName;
-
   const continueClass =
     'inline-flex items-center justify-center rounded-2xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-coral)] px-6 py-3 text-sm font-bold text-white shadow-[4px_4px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-[2px_2px_0_var(--poly-ink)]';
 
-  const handleUpdateSlot = () => {
-    if (!editingSlotId || !editingSlot) return;
-    const toSave = pendingDraft?.config ?? config;
-    commitWorkingConfig(toSave);
-    const label = toSave.quick.name?.trim() || editingSlot.name;
-    updateSlot(editingSlotId, toSave, label);
-  };
+  const saveActiveClass =
+    'inline-flex items-center justify-center rounded-2xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-sky)] px-5 py-3 text-sm font-bold text-[var(--poly-ink)] shadow-[4px_4px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-[2px_2px_0_var(--poly-ink)]';
 
   return (
-    <div className="mx-auto grid w-full max-w-6xl grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-8">
-      <div className="order-1 min-w-0 space-y-4 lg:col-start-1 lg:row-start-1 lg:order-none">
-        <div>
-          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[var(--poly-ink-muted)]">
-            {editingSlot ? 'Editing saved build' : 'Character creator'}
-          </p>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--poly-ink)] sm:text-4xl">
-            {editingSlot ? `Update ${editingSlot.name}` : `Build ${name}`}
-          </h1>
-          {editingSlot ? (
-            <Link
-              href="/select"
-              className="mt-2 inline-block text-sm font-bold text-[var(--poly-coral-deep)] underline-offset-2 hover:underline"
-            >
-              ← Back to roster
-            </Link>
-          ) : null}
-        </div>
-        <CreatorPreview config={pendingDraft?.config} />
-        <MeLODial config={pendingDraft?.config} />
-      </div>
-
-      <div className="order-2 min-w-0 lg:col-span-2 lg:row-start-2 lg:order-none">
-        <CharacterAIComposer
-          prompt={prompt}
-          draft={pendingDraft}
-          evaluation={pendingEvaluation}
-          provider={pendingProvider}
-          isGenerating={isGenerating}
-          error={forgeError}
-          onPromptChange={setPrompt}
-          onGenerate={handleGenerate}
-          onApply={handleApplyDraft}
-          onDiscard={handleDiscardDraft}
-        />
-      </div>
-
-      <section className="order-3 min-w-0 space-y-5 rounded-[1.75rem] border-[4px] border-[var(--poly-ink)] bg-white/85 p-5 shadow-[6px_6px_0_var(--poly-ink)] backdrop-blur-sm sm:p-6 lg:col-start-2 lg:row-start-1 lg:order-none">
-        {pendingDraft ? (
-          <div className="rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-mint)]/35 px-3 py-2 text-xs font-bold text-[var(--poly-ink)]">
-            AI draft loaded — these controls now show and edit the generated character.
-          </div>
-        ) : null}
-        <QuickStatsPanel
-          config={pendingDraft?.config}
-          onConfigChange={handlePendingConfigChange}
-        />
-        <AdvancedStatsPanel
-          config={pendingDraft?.config}
-          onConfigChange={handlePendingConfigChange}
-        />
-        <SavedCharactersPanel
-          editingSlotId={editingSlotId}
-          workingConfig={pendingDraft?.config}
-          onWorkingConfigChange={handlePendingConfigChange}
-          onCommitWorkingConfig={commitWorkingConfig}
-          onClearWorkingConfig={handleDiscardDraft}
-        />
-
-        <div className="flex flex-col gap-3 border-t-[3px] border-dashed border-[var(--poly-ink)]/25 pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
-          <button
-            type="button"
-            onClick={handleRandomize}
-            className="inline-flex items-center justify-center rounded-2xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] px-5 py-3 text-sm font-bold text-[var(--poly-ink)] shadow-[4px_4px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-[2px_2px_0_var(--poly-ink)]"
+    <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
+      <header className="poly-fade-up">
+        <p className="text-xs font-bold uppercase tracking-[0.2em] text-[var(--poly-ink-muted)]">
+          {activeSlot ? 'Editing roster build' : 'Character creator'}
+        </p>
+        <h1 className="font-display text-3xl font-bold tracking-tight text-[var(--poly-ink)] sm:text-4xl">
+          {activeSlot ? `Update ${activeSlot.name}` : `Build ${name}`}
+        </h1>
+        {editingSlotId && activeSlot ? (
+          <Link
+            href="/select"
+            className="mt-2 inline-block text-sm font-bold text-[var(--poly-coral-deep)] underline-offset-2 hover:underline"
           >
-            Randomize
-          </button>
+            ← Back to roster
+          </Link>
+        ) : null}
+      </header>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            {editingSlot ? (
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2 lg:gap-x-8 lg:gap-y-6">
+        <aside className="order-1 min-w-0 space-y-4 lg:sticky lg:top-6 lg:order-none">
+          <div className="poly-fade-up" style={{ animationDelay: '80ms' }}>
+            <CreatorPreview config={workingConfig ?? undefined}>
+              <MeLODial config={workingConfig ?? undefined} />
+            </CreatorPreview>
+          </div>
+
+          <div className="poly-fade-up" style={{ animationDelay: '160ms' }}>
+            <CharacterAIComposer
+              prompt={prompt}
+              draft={pendingDraft}
+              evaluation={pendingEvaluation}
+              provider={pendingProvider}
+              isGenerating={isGenerating}
+              error={forgeError}
+              onPromptChange={setPrompt}
+              onGenerate={handleGenerate}
+              onApply={handleApplyDraft}
+              onDiscard={handleDiscardDraft}
+            />
+          </div>
+        </aside>
+
+        <section
+          className="poly-fade-up order-2 min-w-0 space-y-5 rounded-[1.75rem] border-[4px] border-[var(--poly-ink)] bg-white/85 p-5 shadow-[6px_6px_0_var(--poly-ink)] backdrop-blur-sm sm:p-6 lg:order-none"
+          style={{ animationDelay: '220ms' }}
+        >
+          {pendingDraft ? (
+            <div className="rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-mint)]/35 px-3 py-2 text-xs font-bold text-[var(--poly-ink)]">
+              AI draft loaded — these controls now show and edit the generated character.
+            </div>
+          ) : null}
+
+          {activeSlot && !pendingDraft ? (
+            <div className="flex flex-col gap-2 rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-sky)]/30 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs font-bold text-[var(--poly-ink)]">
+                Editing{' '}
+                <span className="font-display text-sm">{activeSlot.name}</span>
+                {' '}from your roster — save to keep your tweaks.
+              </p>
               <button
                 type="button"
-                onClick={handleUpdateSlot}
-                className="inline-flex items-center justify-center rounded-2xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-sky)] px-5 py-3 text-sm font-bold text-[var(--poly-ink)] shadow-[4px_4px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-[2px_2px_0_var(--poly-ink)]"
+                onClick={handleSaveActive}
+                className="inline-flex shrink-0 items-center justify-center rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-sky)] px-4 py-2 text-xs font-extrabold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-[1px_1px_0_var(--poly-ink)]"
               >
-                Save changes to {editingSlot.name}
+                {justSaved ? 'Saved!' : `Save ${activeSlot.name}`}
               </button>
-            ) : null}
+            </div>
+          ) : null}
 
-            {onContinue ? (
-              <button type="button" onClick={handleContinue} className={continueClass}>
-                Continue →
-              </button>
-            ) : (
-              <Link
-                href={continueHref}
-                className={continueClass}
-                onClick={() => commitWorkingConfig()}
-              >
-                Continue →
-              </Link>
-            )}
+          <QuickStatsPanel
+            config={workingConfig ?? undefined}
+            onConfigChange={handlePendingConfigChange}
+          />
+          <AdvancedStatsPanel
+            config={workingConfig ?? undefined}
+            onConfigChange={handlePendingConfigChange}
+          />
+          <SavedCharactersPanel
+            activeSlotId={activeSlotId}
+            workingConfig={workingConfig}
+            onWorkingConfigChange={handlePendingConfigChange}
+            onLoadSlot={handleLoadSlot}
+            onSaveActive={handleSaveActive}
+            onSaveAsNew={handleSaveAsNew}
+            onClearActive={() => setActiveSlotId(null)}
+            justSaved={justSaved}
+          />
+
+          <div className="flex flex-col gap-3 border-t-[3px] border-dashed border-[var(--poly-ink)]/25 pt-5 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+            <button
+              type="button"
+              onClick={handleRandomize}
+              className="inline-flex items-center justify-center rounded-2xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] px-5 py-3 text-sm font-bold text-[var(--poly-ink)] shadow-[4px_4px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 active:translate-y-0 active:shadow-[2px_2px_0_var(--poly-ink)]"
+            >
+              Randomize
+            </button>
+
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              {activeSlot ? (
+                <button
+                  type="button"
+                  onClick={handleSaveActive}
+                  className={saveActiveClass}
+                >
+                  {justSaved ? 'Saved!' : `Save changes to ${activeSlot.name}`}
+                </button>
+              ) : null}
+
+              {onContinue ? (
+                <button type="button" onClick={handleContinue} className={continueClass}>
+                  Continue →
+                </button>
+              ) : (
+                <Link
+                  href={continueHref}
+                  className={continueClass}
+                  onClick={() => commitWorkingConfig()}
+                >
+                  Continue →
+                </Link>
+              )}
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
+      </div>
     </div>
   );
 }

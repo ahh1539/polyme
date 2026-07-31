@@ -109,24 +109,24 @@ export function CharacterAIComposer({
       aria-labelledby="character-forge-title"
       className="relative overflow-hidden rounded-[1.35rem] border-[3px] border-[var(--poly-ink)] bg-[var(--poly-ink)] shadow-[4px_4px_0_var(--poly-ink)]"
     >
-      <div className="relative overflow-hidden rounded-[1.1rem] bg-[var(--poly-paper)] p-3.5 sm:p-4">
+      <div className="relative overflow-hidden rounded-[1.1rem] bg-[var(--poly-paper)] p-3 sm:p-3.5">
         <div
           aria-hidden
-          className="pointer-events-none absolute right-0 top-0 h-1.5 w-24 bg-[var(--poly-coral)]"
+          className="pointer-events-none absolute right-0 top-0 h-1.5 w-20 bg-[var(--poly-coral)]"
         />
 
-        <div className="relative flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border-2 border-[var(--poly-ink)] bg-[var(--poly-banana)] font-mono text-[10px] font-black tracking-tight text-[var(--poly-ink)] shadow-[2px_2px_0_var(--poly-ink)]">
+        <div className="relative flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border-2 border-[var(--poly-ink)] bg-[var(--poly-banana)] font-mono text-[9px] font-black tracking-tight text-[var(--poly-ink)] shadow-[2px_2px_0_var(--poly-ink)]">
               01
             </span>
             <div className="min-w-0">
-              <p className="font-mono text-[9px] font-bold uppercase tracking-[0.2em] text-[var(--poly-ink-muted)]">
+              <p className="font-mono text-[8px] font-bold uppercase tracking-[0.18em] text-[var(--poly-ink-muted)]">
                 Character forge
               </p>
               <h2
                 id="character-forge-title"
-                className="font-display text-[1.35rem] font-bold leading-none tracking-tight text-[var(--poly-ink)]"
+                className="font-display text-xl font-bold leading-none tracking-tight text-[var(--poly-ink)]"
               >
                 Make it yours
               </h2>
@@ -136,7 +136,7 @@ export function CharacterAIComposer({
         </div>
 
         <form
-          className="relative mt-3"
+          className="relative mt-2.5"
           aria-busy={isGenerating}
           onSubmit={(event) => {
             event.preventDefault();
@@ -146,7 +146,7 @@ export function CharacterAIComposer({
           <div>
             <label
               htmlFor="character-forge-prompt"
-              className="mb-1.5 block text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--poly-ink)]"
+              className="mb-1 block text-[10px] font-extrabold uppercase tracking-[0.14em] text-[var(--poly-ink)]"
             >
               {hasDraft
                 ? 'Describe a new character or an adjustment'
@@ -160,16 +160,16 @@ export function CharacterAIComposer({
                 onChange={(event) => onPromptChange(event.target.value)}
                 placeholder="A tiny astronaut with a huge ego and one deeply inconvenient fear…"
                 maxLength={1200}
-                rows={3}
+                rows={2}
                 aria-describedby="character-forge-help"
                 disabled={isGenerating}
-                className="min-h-[5.75rem] w-full resize-y rounded-xl border-[3px] border-[var(--poly-ink)] bg-white px-3 py-2.5 pb-7 text-sm font-semibold leading-relaxed text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] outline-none placeholder:text-[var(--poly-ink-muted)] focus:border-[var(--poly-coral-deep)] focus:ring-4 focus:ring-[var(--poly-coral)]/25 disabled:cursor-wait disabled:opacity-70"
+                className="min-h-[4.5rem] w-full resize-y rounded-xl border-[3px] border-[var(--poly-ink)] bg-white px-3 py-2 pb-6 text-sm font-semibold leading-relaxed text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] outline-none placeholder:text-[var(--poly-ink-muted)] focus:border-[var(--poly-coral-deep)] focus:ring-4 focus:ring-[var(--poly-coral)]/25 disabled:cursor-wait disabled:opacity-70"
               />
-              <span className="pointer-events-none absolute bottom-2.5 right-3 text-[10px] font-bold tabular-nums text-[var(--poly-ink-muted)]">
+              <span className="pointer-events-none absolute bottom-2 right-2.5 text-[10px] font-bold tabular-nums text-[var(--poly-ink-muted)]">
                 {prompt.length}/1200
               </span>
             </div>
-            <div className="mt-1.5 flex items-center justify-between gap-2">
+            <div className="mt-1 flex items-center justify-between gap-2">
               <p
                 id="character-forge-help"
                 className="text-[10px] font-semibold leading-snug text-[var(--poly-ink-muted)]"
@@ -184,9 +184,9 @@ export function CharacterAIComposer({
             </div>
           </div>
 
-          <div className="mt-2.5 flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="mt-2 flex flex-col gap-2">
             <div
-              className="min-w-0 flex-1 overflow-hidden"
+              className="min-w-0 overflow-hidden"
               aria-label="Character ideas"
               role="group"
             >
@@ -205,21 +205,21 @@ export function CharacterAIComposer({
               </div>
             </div>
 
-            <div className="flex shrink-0 gap-2">
+            <div className="flex gap-2">
               {hasDraft ? (
                 <button
                   type="button"
                   onClick={() => onGenerate('refine')}
                   disabled={isGenerating || !prompt.trim()}
-                  className="inline-flex min-h-10 items-center justify-center rounded-xl border-[3px] border-[var(--poly-ink)] bg-white px-3 py-2 text-xs font-extrabold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 hover:bg-[var(--poly-sky-soft)] focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[var(--poly-sky)] active:translate-y-0 active:shadow-[1px_1px_0_var(--poly-ink)] disabled:cursor-not-allowed disabled:opacity-50"
+                  className="inline-flex min-h-10 flex-1 items-center justify-center rounded-xl border-[3px] border-[var(--poly-ink)] bg-white px-3 py-2 text-xs font-extrabold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 hover:bg-[var(--poly-sky-soft)] focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[var(--poly-sky)] active:translate-y-0 active:shadow-[1px_1px_0_var(--poly-ink)] disabled:cursor-not-allowed disabled:opacity-50"
                 >
-                  Refine current
+                  Refine
                 </button>
               ) : null}
               <button
                 type="submit"
                 disabled={isGenerating || !prompt.trim()}
-                className="inline-flex min-h-10 items-center justify-center gap-2 rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-coral)] px-4 py-2 text-xs font-extrabold text-white shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 hover:bg-[var(--poly-coral-deep)] focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[var(--poly-sky)] active:translate-y-0 active:shadow-[1px_1px_0_var(--poly-ink)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0 sm:min-w-[9.25rem]"
+                className="inline-flex min-h-10 flex-[1.4] items-center justify-center gap-2 rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-coral)] px-3 py-2 text-xs font-extrabold text-white shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 hover:bg-[var(--poly-coral-deep)] focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[var(--poly-sky)] active:translate-y-0 active:shadow-[1px_1px_0_var(--poly-ink)] disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
               >
                 {isGenerating ? (
                   <>
@@ -227,7 +227,7 @@ export function CharacterAIComposer({
                     Forging…
                   </>
                 ) : (
-                  <>{hasDraft ? 'Forge new →' : 'Forge character →'}</>
+                  <>{hasDraft ? 'Forge new →' : 'Forge →'}</>
                 )}
               </button>
             </div>
@@ -253,41 +253,28 @@ export function CharacterAIComposer({
         {draft ? (
           <article
             aria-label="Character Forge draft review"
-            className="relative mt-3 overflow-hidden rounded-xl border-[3px] border-[var(--poly-ink)] bg-white shadow-[3px_3px_0_var(--poly-ink)]"
+            className="relative mt-2.5 overflow-hidden rounded-xl border-[3px] border-[var(--poly-ink)] bg-white shadow-[3px_3px_0_var(--poly-ink)]"
           >
-            <div className="flex items-start justify-between gap-3 bg-[var(--poly-ink)] px-3 py-2.5 text-white">
+            <div className="flex items-start justify-between gap-2 bg-[var(--poly-ink)] px-2.5 py-2 text-white">
               <div className="min-w-0">
-                <p className="font-mono text-[9px] font-bold uppercase tracking-[0.16em] text-[var(--poly-sky-soft)]">
+                <p className="font-mono text-[8px] font-bold uppercase tracking-[0.16em] text-[var(--poly-sky-soft)]">
                   Draft ready · preview only
                 </p>
-                <h3 className="mt-0.5 truncate font-display text-lg font-bold leading-tight">
+                <h3 className="mt-0.5 font-display text-base font-bold leading-tight line-clamp-2">
                   {draft.concept}
                 </h3>
               </div>
               <ProviderBadge provider={provider} draft />
             </div>
 
-            <div className="space-y-2.5 p-3">
-              <div className="flex flex-col gap-2 sm:flex-row">
-                <div className="min-w-0 flex-1 rounded-lg border-2 border-[var(--poly-ink)] bg-[var(--poly-paper)] px-2.5 py-2">
-                  <p className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-[var(--poly-coral-deep)]">
-                    Model brief
-                  </p>
-                  <p className="mt-0.5 text-xs font-semibold leading-snug text-[var(--poly-ink)]">
-                    {draft.visualBrief}
-                  </p>
-                </div>
-
-                {evaluation?.melo ? (
-                  <div className="flex shrink-0 items-center justify-between gap-4 rounded-lg border-2 border-[var(--poly-ink)] bg-[var(--poly-banana)] px-2.5 py-2 sm:w-[7.25rem] sm:flex-col sm:items-start sm:justify-center sm:gap-0">
-                    <span className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-[var(--poly-ink-muted)]">
-                      Validated MeLO
-                    </span>
-                    <span className="font-display text-2xl font-bold leading-none tabular-nums text-[var(--poly-ink)]">
-                      {evaluation.melo.score}
-                    </span>
-                  </div>
-                ) : null}
+            <div className="space-y-2 p-2.5">
+              <div className="rounded-lg border-2 border-[var(--poly-ink)] bg-[var(--poly-paper)] px-2.5 py-2">
+                <p className="text-[9px] font-extrabold uppercase tracking-[0.14em] text-[var(--poly-coral-deep)]">
+                  Model brief
+                </p>
+                <p className="mt-0.5 text-xs font-semibold leading-snug text-[var(--poly-ink)]">
+                  {draft.visualBrief}
+                </p>
               </div>
 
               {evaluation?.warnings?.length ? (
@@ -316,7 +303,7 @@ export function CharacterAIComposer({
                     +
                   </span>
                 </summary>
-                <div className="mt-2 grid gap-2 border-t-2 border-dashed border-[var(--poly-ink)]/20 pt-2 sm:grid-cols-2">
+                <div className="mt-2 grid gap-2 border-t-2 border-dashed border-[var(--poly-ink)]/20 pt-2">
                   <NoteList title="How it maps" notes={draft.mappingNotes} />
                   <NoteList title="Stat logic" notes={draft.statNotes} />
                 </div>
@@ -326,7 +313,7 @@ export function CharacterAIComposer({
                 Your current character stays untouched until you apply this draft.
               </p>
 
-              <div className="flex flex-col gap-2 sm:flex-row">
+              <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={onApply}
@@ -337,7 +324,7 @@ export function CharacterAIComposer({
                 <button
                   type="button"
                   onClick={onDiscard}
-                  className="inline-flex min-h-10 items-center justify-center rounded-lg border-[3px] border-[var(--poly-ink)] bg-white px-4 py-2 text-xs font-extrabold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 hover:bg-[var(--poly-coral)]/10 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[var(--poly-sky)] active:translate-y-0 active:shadow-[1px_1px_0_var(--poly-ink)]"
+                  className="inline-flex min-h-10 items-center justify-center rounded-lg border-[3px] border-[var(--poly-ink)] bg-white px-3 py-2 text-xs font-extrabold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 hover:bg-[var(--poly-coral)]/10 focus-visible:outline-4 focus-visible:outline-offset-2 focus-visible:outline-[var(--poly-sky)] active:translate-y-0 active:shadow-[1px_1px_0_var(--poly-ink)]"
                 >
                   Discard
                 </button>
