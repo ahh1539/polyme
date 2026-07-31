@@ -5,7 +5,7 @@ import {
   type ArenaObstacle,
 } from './arena-obstacles'
 import { getArenaModifiers } from './arena-modifiers'
-import { estimateCombatOdds } from './balance'
+import { estimateCombatOdds, getCombatProfile } from './balance'
 import { createSeededRng, type SeededRng } from './seeded-rng'
 import type {
   ArenaId,
@@ -525,9 +525,14 @@ function countAttackersOn(target: InternalUnit, units: InternalUnit[]): number {
   return n
 }
 
-function attackInterval(attrs: CombatAttrs): number {
+function attackInterval(attrs: CombatAttrs, kind: string): number {
   // Higher speed → shorter cooldown (ticks)
-  return Math.max(6, Math.round(18 - attrs.speed * 0.12))
+  return Math.max(
+    6,
+    Math.round(
+      (18 - attrs.speed * 0.12) * getCombatProfile(kind).attackIntervalMultiplier,
+    ),
+  )
 }
 
 function moveSpeed(unit: InternalUnit, arenaSpeed: number): number {
@@ -547,6 +552,8 @@ function computeDamage(
     pile >= 2 ? 1 + (pile - 1) * 0.06 * pileOnBonus : 1
 
   const power = attacker.attrs.power
+  const attackerProfile = getCombatProfile(attacker.kind)
+  const targetProfile = getCombatProfile(target.kind)
   const gritMit = 1 - clamp(target.attrs.grit * 0.004, 0, 0.35)
   const variance = 0.85 + rng.nextFloat() * 0.3
   const critChance = clamp(attacker.attrs.crit * 0.01, 0, 0.45)
@@ -554,7 +561,14 @@ function computeDamage(
   const critMult = crit ? 1.65 : 1
 
   const raw =
-    (6 + power * 0.55) * variance * critMult * pileScale * gritMit * target.damageTakenMult
+    (6 + power * 0.55) *
+    variance *
+    critMult *
+    pileScale *
+    gritMit *
+    target.damageTakenMult *
+    attackerProfile.damageMultiplier *
+    targetProfile.damageTakenMultiplier
   return { damage: Math.max(1, Math.round(raw)), crit }
 }
 
@@ -641,7 +655,7 @@ function tryAttack(
     ctx.units,
   )
   applyHit(ctx, attacker, target, damage, crit)
-  attacker.attackCooldown = attackInterval(attacker.attrs)
+  attacker.attackCooldown = attackInterval(attacker.attrs, attacker.kind)
   return true
 }
 
@@ -774,7 +788,10 @@ function runChaos(ctx: SimContext): void {
   } })
   const bonus = {
     damage: Math.round(
-      (10 + unit.attrs.power * 0.9) * (1.4 + ctx.rng.nextFloat() * 0.4),
+      (10 + unit.attrs.power * 0.9) *
+      (1.4 + ctx.rng.nextFloat() * 0.4) *
+      getCombatProfile(unit.kind).damageMultiplier *
+      getCombatProfile(foe.kind).damageTakenMultiplier,
     ),
     crit: true,
   }

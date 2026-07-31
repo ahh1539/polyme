@@ -7,10 +7,13 @@ import {
 } from '@/lib/avatar'
 import {
   ENEMY_CATALOG,
+  SCENARIOS,
   getScenario,
   customEnemiesToScenario,
 } from '@/lib/scenarios'
 import { runBattle } from '@/lib/sim'
+import type { ArenaId } from '@/lib/arenas/types'
+import type { EnemyWave } from '@/lib/sim/types'
 
 function entry(kind: string) {
   const found = ENEMY_CATALOG.find((candidate) => candidate.kind === kind)
@@ -18,38 +21,67 @@ function entry(kind: string) {
   return found
 }
 
+type BenchmarkCounts = {
+  playerWins: number
+  enemyWins: number
+  draws: number
+  sampleCount: number
+  estimatedPlayerOdds: number
+}
+
+function battleCounts(
+  playerAttrs: ReturnType<typeof computeCombatAttrs>,
+  playerCount: number,
+  enemies: EnemyWave[],
+  arenaId: ArenaId,
+  seedPrefix: string,
+  sampleCount = 100,
+): BenchmarkCounts {
+  let playerWins = 0
+  let enemyWins = 0
+  let draws = 0
+  let estimatedPlayerOdds = 0
+
+  for (let i = 0; i < sampleCount; i++) {
+    const result = runBattle({
+      seed: `${seedPrefix}-${i}`,
+      playerAttrs,
+      playerCount,
+      enemies,
+      arenaId,
+    })
+
+    if (result.winner === 'player') playerWins++
+    if (result.winner === 'enemy') enemyWins++
+    if (result.winner === 'draw') draws++
+    estimatedPlayerOdds = result.odds ?? estimatedPlayerOdds
+  }
+
+  return { playerWins, enemyWins, draws, sampleCount, estimatedPlayerOdds }
+}
+
 function winCounts(
   playerAttrs: ReturnType<typeof computeCombatAttrs>,
   playerCount: number,
   enemyKind: 'bear' | 'gorilla',
   enemyCount: number,
-) {
+  sampleCount = 100,
+): BenchmarkCounts {
   const enemy = entry(enemyKind)
-  let playerWins = 0
-  let enemyWins = 0
-
-  for (let i = 0; i < 100; i++) {
-    const result = runBattle({
-      seed: `balance-test-${enemyKind}-${playerCount}-${i}`,
-      playerAttrs,
-      playerCount,
-      enemies: [
-        {
-          kind: enemy.kind,
-          name: enemy.label,
-          count: enemyCount,
-          attrs: enemy.attrs,
-          hp: enemy.hp,
-        },
-      ],
-      arenaId: 'plains',
-    })
-
-    if (result.winner === 'player') playerWins++
-    if (result.winner === 'enemy') enemyWins++
-  }
-
-  return { playerWins, enemyWins }
+  return battleCounts(
+    playerAttrs,
+    playerCount,
+    [{
+      kind: enemy.kind,
+      name: enemy.label,
+      count: enemyCount,
+      attrs: enemy.attrs,
+      hp: enemy.hp,
+    }],
+    'plains',
+    `balance-test-${enemyKind}-${playerCount}`,
+    sampleCount,
+  )
 }
 
 describe('enemy catalog balance', () => {
@@ -122,5 +154,87 @@ describe('enemy catalog balance', () => {
 
     expect(hudOdds).toBeLessThan(0.5)
     expect(result.odds).toBe(hudOdds)
+  })
+
+  it('keeps every preset scenario on its intended side of the matchup', () => {
+    const attrs = computeCombatAttrs(defaultAvatarConfig())
+    const expectedWinners: Record<string, 'player' | 'enemy'> = {
+      gorillas: 'enemy',
+      goose: 'player',
+      'black-friday': 'player',
+      nba: 'player',
+      escalator: 'enemy',
+      bouncer: 'player',
+      'toddler-party': 'player',
+    }
+
+    for (const scenario of SCENARIOS) {
+      const benchmark = battleCounts(
+        attrs,
+        scenario.defaultPlayerCount,
+        scenario.enemies.map((enemy) => ({
+          kind: enemy.kind,
+          name: enemy.nameTemplate,
+          count: enemy.count,
+          attrs: enemy.attrs,
+          hp: enemy.hp,
+        })),
+        scenario.defaultArena,
+        `scenario-balance-${scenario.id}`,
+        200,
+      )
+      const expectedWinner = expectedWinners[scenario.id]
+
+      expect(expectedWinner, `Missing expected winner for ${scenario.id}`).toBeDefined()
+      expect(benchmark.draws, `${scenario.id} should not draw`).toBe(0)
+      if (expectedWinner === 'player') {
+        expect(benchmark.playerWins, `${scenario.id} player wins`).toBeGreaterThanOrEqual(190)
+      } else {
+        expect(benchmark.enemyWins, `${scenario.id} enemy wins`).toBeGreaterThanOrEqual(190)
+      }
+    }
+  })
+
+  it('keeps the real-life benchmark tilted decisively toward two gorillas', () => {
+    const activeConfig = {
+      ...defaultAvatarConfig(),
+      quick: { ...defaultAvatarConfig().quick, fitness: 'active' as const },
+    }
+    const attrs = computeCombatAttrs(activeConfig)
+    const benchmark = winCounts(attrs, 3, 'gorilla', 2, 200)
+
+    console.info('[balance benchmark] 3 active humans vs 2 gorillas', benchmark)
+
+    expect(benchmark.playerWins).toBeLessThanOrEqual(1)
+    expect(benchmark.enemyWins).toBeGreaterThanOrEqual(190)
+    expect(benchmark.estimatedPlayerOdds).toBeLessThan(0.35)
+  })
+
+  it('keeps even a top-end three-person team outmatched', () => {
+    const beastConfig = {
+      ...defaultAvatarConfig(),
+      quick: { ...defaultAvatarConfig().quick, fitness: 'beast' as const },
+    }
+    const attrs = computeCombatAttrs(beastConfig)
+    const benchmark = winCounts(attrs, 3, 'gorilla', 2, 200)
+
+    console.info('[balance benchmark] 3 beast humans vs 2 gorillas', benchmark)
+
+    expect(benchmark.playerWins).toBeLessThanOrEqual(15)
+    expect(benchmark.enemyWins).toBeGreaterThanOrEqual(180)
+  })
+
+  it('preserves a meaningful numerical advantage for a larger human team', () => {
+    const activeConfig = {
+      ...defaultAvatarConfig(),
+      quick: { ...defaultAvatarConfig().quick, fitness: 'active' as const },
+    }
+    const attrs = computeCombatAttrs(activeConfig)
+    const benchmark = winCounts(attrs, 6, 'gorilla', 2, 200)
+
+    console.info('[balance benchmark] 6 active humans vs 2 gorillas', benchmark)
+
+    expect(benchmark.playerWins).toBeGreaterThanOrEqual(180)
+    expect(benchmark.enemyWins).toBeLessThanOrEqual(20)
   })
 })

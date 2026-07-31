@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "benchmark:balance": "vite-node -c vitest.config.ts scripts/benchmark-enemy-balance.ts",
     "test:ai": "vitest run test/ai-character-forge.test.ts",
     "smoke:ai": "POLYME_CHARACTER_AI_PROVIDER=fixture vite-node -c vitest.config.ts scripts/smoke-character-ai.ts",
     "smoke:ai:live": "POLYME_CHARACTER_AI_PROVIDER=openai vite-node -c vitest.config.ts scripts/smoke-character-ai.ts"

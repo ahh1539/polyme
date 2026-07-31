@@ -8,7 +8,9 @@ export {
   combatAttributePower,
   combatThreat,
   estimateCombatOdds,
+  getCombatProfile,
 } from './balance'
+export type { CombatProfile } from './balance'
 
 export {
   ARENA_OBSTACLES,
