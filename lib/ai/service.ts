@@ -122,7 +122,7 @@ export async function generateCharacterDraft(
     prompt: buildCharacterForgePrompt(request),
     output: Output.object({ schema: generatedCharacterDraftSchema }),
     providerOptions: {
-      openai: { reasoningEffort: 'high' },
+      openai: { reasoningEffort: 'medium' },
     },
     maxOutputTokens: 1400,
     abortSignal: requestOptions.abortSignal,
