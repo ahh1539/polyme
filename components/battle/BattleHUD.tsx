@@ -1,5 +1,10 @@
 'use client'
 
+type MoraleBanner = {
+  speedPenalty: number
+  damageTakenMult: number
+}
+
 type BattleHUDProps = {
   title: string
   playbackSpeed: number
@@ -9,6 +14,8 @@ type BattleHUDProps = {
   livingPlayer: number
   livingEnemy: number
   odds?: number
+  morale?: MoraleBanner | null
+  shareVersionBehind?: boolean
   showTakeWheel?: boolean
   onTakeWheel?: () => void
   controlling?: boolean
@@ -26,6 +33,8 @@ export function BattleHUD({
   livingPlayer,
   livingEnemy,
   odds,
+  morale,
+  shareVersionBehind = false,
   showTakeWheel = false,
   onTakeWheel,
   controlling = false,
@@ -35,6 +44,12 @@ export function BattleHUD({
 }: BattleHUDProps) {
   const oddsPct =
     odds != null ? `${Math.round(odds * 100)}%` : null
+  const speedPct =
+    morale != null ? Math.round(morale.speedPenalty * 100) : null
+  const takenPct =
+    morale != null
+      ? Math.round((morale.damageTakenMult - 1) * 100)
+      : null
 
   return (
     <div className="pointer-events-none absolute inset-0 z-10 flex flex-col justify-between p-4 sm:p-6">
@@ -47,6 +62,18 @@ export function BattleHUD({
           {oddsPct ? (
             <p className="mt-1 text-sm text-emerald-300/90">
               Pre-fight odds: <span className="font-medium">{oddsPct}</span> you
+            </p>
+          ) : null}
+          {speedPct != null && takenPct != null ? (
+            <p className="mt-1 text-sm text-amber-200/95">
+              The goose has your clones rattled: −{speedPct}% speed, +{takenPct}%
+              damage taken
+            </p>
+          ) : null}
+          {shareVersionBehind ? (
+            <p className="mt-1 text-sm text-amber-200/90">
+              This challenge was made on an older version — your replay may
+              differ.
             </p>
           ) : null}
         </div>

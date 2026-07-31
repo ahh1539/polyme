@@ -7,6 +7,7 @@ import {
 } from '@/lib/share/codec'
 import type { QuickStats } from '@/lib/avatar/types'
 import type { SharePayload } from '@/lib/share/codec'
+import { SIM_VERSION } from '@/lib/sim'
 
 const validPayload: SharePayload = {
   seed: 'share-seed',
@@ -35,18 +36,45 @@ function encodeRaw(value: unknown): string {
 
 describe('share payload codec', () => {
   it('preserves valid full payloads through encode/decode', () => {
-    expect(decodeSharePayload(encodeSharePayload(validPayload))).toStrictEqual(
-      validPayload,
-    )
+    expect(decodeSharePayload(encodeSharePayload(validPayload))).toStrictEqual({
+      ...validPayload,
+      v: SIM_VERSION,
+    })
 
     const minimal: SharePayload = {
       scenario: 'gorillas',
       arena: 'city',
       avatar: {},
     }
-    expect(decodeSharePayload(encodeSharePayload(minimal))).toStrictEqual(
-      minimal,
-    )
+    expect(decodeSharePayload(encodeSharePayload(minimal))).toStrictEqual({
+      ...minimal,
+      v: SIM_VERSION,
+    })
+  })
+
+  it('stamps SIM_VERSION and still decodes versionless (v0) payloads', () => {
+    const encoded = encodeSharePayload(validPayload)
+    const decoded = decodeSharePayload(encoded)
+    expect(decoded?.v).toBe(SIM_VERSION)
+
+    // Legacy links omit `v` entirely — treat as version 0.
+    const legacyJson = JSON.stringify({
+      seed: validPayload.seed,
+      scenario: validPayload.scenario,
+      arena: validPayload.arena,
+      cloneCount: validPayload.cloneCount,
+      battleMode: validPayload.battleMode,
+      avatar: validPayload.avatar,
+    })
+    const legacyEncoded = Buffer.from(legacyJson, 'utf8')
+      .toString('base64')
+      .replace(/\+/g, '-')
+      .replace(/\//g, '_')
+      .replace(/=+$/, '')
+    expect(decodeSharePayload(legacyEncoded)).toStrictEqual({
+      ...validPayload,
+      v: 0,
+    })
   })
 
   it('rejects malformed full SharePayload shapes', () => {

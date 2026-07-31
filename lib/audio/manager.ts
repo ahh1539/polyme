@@ -49,8 +49,7 @@ export class AudioManagerImpl {
       this.ctx = new Ctx()
     }
     void this.ctx.resume()
-    this.unlocked = this.ctx.state === 'running' || this.ctx.state === 'suspended'
-    if (this.ctx.state === 'running') this.unlocked = true
+    this.unlocked = this.ctx.state === 'running'
   }
 
   /** Attach one-shot pointerdown unlock listener (idempotent). */
@@ -186,6 +185,7 @@ export class AudioManagerImpl {
 }
 
 function clamp01(n: number): number {
+  if (!Number.isFinite(n)) return 0
   return Math.max(0, Math.min(1, n))
 }
 

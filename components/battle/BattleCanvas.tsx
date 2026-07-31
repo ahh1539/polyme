@@ -87,6 +87,11 @@ function FirstPersonCamera({
 }) {
   const get = useThree((state) => state.get)
   const lookTarget = useRef(new THREE.Vector3())
+  const controlledRef = useRef(controlledUnitId)
+
+  useEffect(() => {
+    controlledRef.current = controlledUnitId
+  }, [controlledUnitId])
 
   useEffect(() => {
     const cam = get().camera as THREE.PerspectiveCamera
@@ -95,11 +100,10 @@ function FirstPersonCamera({
     cam.fov = FP_FOV
     cam.updateProjectionMatrix()
     return () => {
-      // Runs before OrbitControls' mount effect in the same commit, so it
-      // captures a sane third-person baseline instead of clamping to minDistance.
-      const u = controlledUnitId
-        ? sync?.units.find((x) => x.id === controlledUnitId)
-        : null
+      // Only restore third-person when leaving FP mode (unmount), not on
+      // controlled-unit handoff while still first-person.
+      const id = controlledRef.current
+      const u = id ? sync?.units.find((x) => x.id === id) : null
       if (u) {
         cam.position.set(u.x + 14, 16, u.z + 14)
         cam.lookAt(u.x, 0.5, u.z)
@@ -107,7 +111,7 @@ function FirstPersonCamera({
       cam.fov = prevFov
       cam.updateProjectionMatrix()
     }
-  }, [controlledUnitId, get, syncRef])
+  }, [get, syncRef])
 
   useFrame((state) => {
     if (!controlledUnitId || !syncRef.current) return

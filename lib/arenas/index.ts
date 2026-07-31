@@ -10,7 +10,7 @@ export type {
 export { ARENAS, ARENAS_BY_ID } from './defs'
 
 export function getArena(id: ArenaId): ArenaDef {
-  return ARENAS_BY_ID[id] ?? ARENAS_BY_ID.plains
+  return Object.hasOwn(ARENAS_BY_ID, id) ? ARENAS_BY_ID[id]! : ARENAS_BY_ID.plains
 }
 
 export function listArenas(): ArenaDef[] {

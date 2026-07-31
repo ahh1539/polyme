@@ -26,12 +26,15 @@ type BattlePrefs = {
 type BattleStore = BattlePrefs & {
   seed: string | null
   lastResult: BattleResult | null
+  /** Ephemeral: challenge link was encoded on an older sim version. */
+  shareVersionBehind: boolean
   setScenarioId: (scenarioId: string) => void
   setArenaId: (arenaId: ArenaId) => void
   setCloneCount: (cloneCount: number) => void
   setSeed: (seed: string | null) => void
   setBattleMode: (battleMode: BattleMode) => void
   setLastResult: (lastResult: BattleResult | null) => void
+  setShareVersionBehind: (shareVersionBehind: boolean) => void
   setCustomEnemies: (customEnemies: CustomEnemyPick[]) => void
   setCustomEnemyCount: (kind: EnemyKindId, count: number) => void
   toggleCustomEnemy: (kind: EnemyKindId, defaultCount: number) => void
@@ -138,6 +141,7 @@ export const useBattleStore = create<BattleStore>()(
       lastResult: null,
       battleMode: 'auto',
       customEnemies: DEFAULT_CUSTOM_ENEMIES,
+      shareVersionBehind: false,
 
       setScenarioId: (scenarioId) => {
         if (!getScenario(scenarioId)) return
@@ -179,6 +183,7 @@ export const useBattleStore = create<BattleStore>()(
         if (battleMode === 'auto' || battleMode === 'hybrid') set({ battleMode })
       },
       setLastResult: (lastResult) => set({ lastResult }),
+      setShareVersionBehind: (shareVersionBehind) => set({ shareVersionBehind }),
       setCustomEnemies: (customEnemies) =>
         set({
           customEnemies: normalizedCustomEnemies(customEnemies, [], true),

@@ -10,12 +10,14 @@ import type { BodyType, HairStyle, MeshParams, QuickStats } from '@/lib/avatar';
 function applyHurtFlash(
   root: Group | null,
   amount: number,
-  last: MutableRefObject<number>,
+  lastOn: MutableRefObject<boolean>,
 ) {
   if (!root) return;
-  if (Math.abs(amount - last.current) < 0.02) return;
-  last.current = amount;
   const on = amount > 0.01;
+  // Track applied on/off — a decay step landing in (0.01, 0.02) must still
+  // clear the emissive when the next frame hits 0 (magnitude-delta skip can't).
+  if (!on && !lastOn.current) return;
+  lastOn.current = on;
   root.traverse((obj) => {
     const mesh = obj as Mesh;
     if (!mesh.isMesh) return;
@@ -230,7 +232,7 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
   const rightArm = useRef<Group>(null);
   const phase = useRef(0);
   const yaw = useRef(anim?.moveYaw ?? 0);
-  const lastHurt = useRef(-1);
+  const lastHurt = useRef(false);
 
   useFrame((_, dt) => {
     const juice = juiceRef?.current;
@@ -1127,7 +1129,7 @@ export function VoxelEnemyMesh({
   const rightLimb = useRef<Group>(null);
   const phase = useRef(0);
   const yaw = useRef(anim?.moveYaw ?? 0);
-  const lastHurt = useRef(-1);
+  const lastHurt = useRef(false);
 
   const blueprint = enemyBody(kind);
   const mode = blueprint.animMode;

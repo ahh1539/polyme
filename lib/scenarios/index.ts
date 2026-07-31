@@ -20,13 +20,14 @@ export function listScenarios(): ScenarioDef[] {
   return SCENARIOS
 }
 
-const BY_ID: Record<string, ScenarioDef> = Object.fromEntries(
-  SCENARIOS.map((s) => [s.id, s]),
-)
+const BY_ID: Record<string, ScenarioDef> = Object.create(null)
+for (const scenario of SCENARIOS) {
+  BY_ID[scenario.id] = scenario
+}
 BY_ID[CUSTOM_SCENARIO.id] = CUSTOM_SCENARIO
 
 export function getScenario(id: string): ScenarioDef | undefined {
-  return BY_ID[id]
+  return Object.hasOwn(BY_ID, id) ? BY_ID[id] : undefined
 }
 
 export function isCustomScenario(id: string): boolean {

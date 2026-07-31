@@ -185,14 +185,15 @@ export const ENEMY_CATALOG: EnemyCatalogEntry[] = [
   },
 ]
 
-const BY_KIND: Record<string, EnemyCatalogEntry> = Object.fromEntries(
-  ENEMY_CATALOG.map((e) => [e.kind, e]),
-)
+const BY_KIND: Record<string, EnemyCatalogEntry> = Object.create(null)
+for (const entry of ENEMY_CATALOG) {
+  BY_KIND[entry.kind] = entry
+}
 
 export function getEnemyCatalogEntry(
   kind: string,
 ): EnemyCatalogEntry | undefined {
-  return BY_KIND[kind]
+  return Object.hasOwn(BY_KIND, kind) ? BY_KIND[kind] : undefined
 }
 
 export type CustomEnemyPick = {

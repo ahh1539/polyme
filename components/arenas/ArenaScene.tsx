@@ -22,7 +22,6 @@ export function ArenaScene({ arenaId, quality = 'high' }: ArenaSceneProps) {
   useLayoutEffect(() => {
     const { scene } = get()
     scene.background = null
-    scene.fog = null
   }, [get])
 
   const isPark = arenaId === 'park'

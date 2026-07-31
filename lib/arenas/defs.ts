@@ -42,6 +42,7 @@ export const ARENAS: ArenaDef[] = [
   },
 ]
 
-export const ARENAS_BY_ID: Record<ArenaId, ArenaDef> = Object.fromEntries(
-  ARENAS.map((arena) => [arena.id, arena]),
-) as Record<ArenaId, ArenaDef>
+export const ARENAS_BY_ID: Record<ArenaId, ArenaDef> = Object.create(null)
+for (const arena of ARENAS) {
+  ARENAS_BY_ID[arena.id] = arena
+}

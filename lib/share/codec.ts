@@ -1,10 +1,13 @@
 import type { ArenaId } from '@/lib/arenas/types'
 import type { AvatarConfig, QuickStats } from '@/lib/avatar/types'
 import { sanitizeQuickStatsPatch } from '@/lib/avatar/validation'
+import { SIM_VERSION } from '@/lib/sim/engine'
 import type { BattleMode } from '@/lib/store/battle-store'
 
 /** Compact payload stuffed into challenge / share URLs. */
 export type SharePayload = {
+  /** Simulator version that produced this challenge. Absent/legacy → 0. */
+  v?: number
   seed?: string
   scenario: string
   arena: ArenaId
@@ -42,6 +45,7 @@ const COMPACT_KEYS = new Set([
   'bm',
 ])
 const SHARE_KEYS = new Set([
+  'v',
   'seed',
   'scenario',
   'arena',
@@ -223,7 +227,11 @@ export function decodeAvatarPayload(
 }
 
 export function encodeSharePayload(payload: SharePayload): string {
-  return toBase64Url(JSON.stringify(payload))
+  const stamped =
+    payload != null && typeof payload === 'object' && !Array.isArray(payload)
+      ? { ...payload, v: payload.v ?? SIM_VERSION }
+      : payload
+  return toBase64Url(JSON.stringify(stamped))
 }
 
 export function decodeSharePayload(encoded: string): SharePayload | null {
@@ -242,7 +250,19 @@ export function decodeSharePayload(encoded: string): SharePayload | null {
     const avatar = sanitizeQuickStatsPatch(value.avatar)
     if (!avatar) return null
 
-    const payload: SharePayload = { scenario, arena, avatar }
+    let v = 0
+    if (hasOwn(value, 'v')) {
+      if (
+        typeof value.v !== 'number' ||
+        !Number.isInteger(value.v) ||
+        value.v < 0
+      ) {
+        return null
+      }
+      v = value.v
+    }
+
+    const payload: SharePayload = { v, scenario, arena, avatar }
 
     if (hasOwn(value, 'seed')) {
       if (!isSafeShareSeed(value.seed)) return null

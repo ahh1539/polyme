@@ -12,6 +12,7 @@ import {
   isSafeShareSeed,
 } from '@/lib/share/codec'
 import { getScenario } from '@/lib/scenarios'
+import { SIM_VERSION } from '@/lib/sim'
 import { useAvatarStore } from '@/lib/store/avatar-store'
 import { useBattleStore } from '@/lib/store/battle-store'
 
@@ -37,6 +38,7 @@ export function ChallengeHydrator({
 }: ChallengeHydratorProps) {
   const router = useRouter()
   const ran = useRef(false)
+  const shareVersionBehind = useBattleStore((s) => s.shareVersionBehind)
 
   useEffect(() => {
     if (ran.current) return
@@ -46,9 +48,15 @@ export function ChallengeHydrator({
     let resolvedScenario = scenario
     let requestedCloneCount: number | undefined
 
+    useBattleStore.getState().setShareVersionBehind(false)
+
     if (p) {
       const full = decodeSharePayload(p)
       if (full) {
+        const linkVersion = full.v ?? 0
+        if (linkVersion < SIM_VERSION) {
+          useBattleStore.getState().setShareVersionBehind(true)
+        }
         useBattleStore.getState().setScenarioId(full.scenario)
         useBattleStore.getState().setArenaId(full.arena)
         requestedCloneCount = full.cloneCount
@@ -132,6 +140,11 @@ export function ChallengeHydrator({
           Challenge
         </p>
         <p className="mt-2 font-bold">Loading challenge link…</p>
+        {shareVersionBehind ? (
+          <p className="mt-2 text-sm text-amber-700">
+            This challenge was made on an older version — your replay may differ.
+          </p>
+        ) : null}
       </div>
     </main>
   )

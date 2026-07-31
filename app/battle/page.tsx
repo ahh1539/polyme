@@ -40,6 +40,7 @@ export default function BattlePage() {
     battleMode,
     lastResult,
     customEnemies,
+    shareVersionBehind,
     setLastResult,
   } = useBattleStore()
   const avatar = useAvatarStore((s) => s.config)
@@ -62,6 +63,10 @@ export default function BattlePage() {
   const [controlledId, setControlledId] = useState<string | null>(null)
   const [controlling, setControlling] = useState(false)
   const [firstPerson, setFirstPerson] = useState(false)
+  const [hybridMorale, setHybridMorale] = useState<{
+    speedPenalty: number
+    damageTakenMult: number
+  } | null>(null)
   const controlledIdRef = useRef<string | null>(null)
   const controllingRef = useRef(false)
   useEffect(() => {
@@ -188,6 +193,7 @@ export default function BattlePage() {
       eventBuffer.generation += 1
       eventBuffer.events.length = 0
       setLiveReady(false)
+      setHybridMorale(null)
     }
   }, [
     battleMode,
@@ -324,6 +330,20 @@ export default function BattlePage() {
         initialized = true
         pausedRef.current = false
         setPaused(false)
+        let morale: {
+          speedPenalty: number
+          damageTakenMult: number
+        } | null = null
+        for (const event of liveEventsRef.current.events) {
+          if (event.type === 'morale') {
+            morale = {
+              speedPenalty: event.payload.speedPenalty,
+              damageTakenMult: event.payload.damageTakenMult,
+            }
+            break
+          }
+        }
+        setHybridMorale(morale)
         setLiveReady(true)
         setFirstPerson(false)
         setControlledId(controlledIdRef.current)
@@ -488,6 +508,12 @@ export default function BattlePage() {
     )
   }, [lastResult, scenarioId, arenaId, cloneCount, seed, avatar, customEnemies])
 
+  const moraleBanner =
+    battleMode === 'hybrid'
+      ? hybridMorale
+      : lastResult?.events.find((event) => event.type === 'morale')?.payload ??
+        null
+
   const onVisualSync = useCallback(
     (info: { livingPlayer: number; livingEnemy: number }) => {
       setLivingPlayer(info.livingPlayer)
@@ -542,6 +568,8 @@ export default function BattlePage() {
         livingPlayer={livingPlayer}
         livingEnemy={livingEnemy}
         odds={odds}
+        morale={moraleBanner}
+        shareVersionBehind={shareVersionBehind}
         showTakeWheel={battleMode === 'hybrid'}
         onTakeWheel={takeWheel}
         controlling={controlling}

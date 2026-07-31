@@ -110,11 +110,13 @@ export type BattleEventPayloadMap = {
   morale: MoralePayload
 }
 
-export type BattleEvent<T extends BattleEventType = BattleEventType> = {
-  tick: number
-  type: T
-  payload: BattleEventPayloadMap[T]
-}
+export type BattleEvent = {
+  [K in BattleEventType]: {
+    tick: number
+    type: K
+    payload: BattleEventPayloadMap[K]
+  }
+}[BattleEventType]
 
 export type BattleResult = {
   winner: TeamId | 'draw'

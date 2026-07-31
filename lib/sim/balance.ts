@@ -81,8 +81,11 @@ export function estimateCombatOdds(
   playerCount: number,
   enemies: EnemyWave[],
 ): number {
+  // Numbers advantage is super-linear in the sim (focus fire / pile-ons);
+  // mirror that so the HUD does not sit flat across a total outcome flip.
+  const countFactor = Math.pow(Math.max(1, playerCount), 1.25)
   const playerTotal =
-    combatThreat(playerAttrs, undefined, 'clone') * Math.max(1, playerCount)
+    combatThreat(playerAttrs, undefined, 'clone') * countFactor
   let enemyTotal = 0
   for (const wave of enemies) {
     enemyTotal +=
@@ -90,7 +93,7 @@ export function estimateCombatOdds(
   }
   if (playerTotal + enemyTotal <= 0) return 0.5
   const ratio = playerTotal / (playerTotal + enemyTotal)
-  const centered = (ratio - 0.5) * 4
+  const centered = (ratio - 0.5) * 9
   const odds = 1 / (1 + Math.exp(-centered))
   return clamp(odds, 0.02, 0.98)
 }

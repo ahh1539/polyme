@@ -23,7 +23,7 @@ export type {
   CircleObstacle,
 } from './arena-obstacles'
 
-export { runBattle, createLiveBattle } from './engine'
+export { runBattle, createLiveBattle, SIM_VERSION } from './engine'
 
 export type {
   ArenaId,

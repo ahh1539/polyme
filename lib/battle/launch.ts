@@ -34,14 +34,19 @@ export function launchBattle(args: LaunchBattleArgs = {}): {
     args.seed ??
     (args.reuseSeed && battle.seed ? battle.seed : freshSeed())
 
-  const options = buildBattleOptions({
-    scenarioId: battle.scenarioId,
-    arenaId: battle.arenaId,
-    cloneCount: battle.cloneCount,
-    seed,
-    avatar,
-    customEnemies: battle.customEnemies,
-  })
+  let options
+  try {
+    options = buildBattleOptions({
+      scenarioId: battle.scenarioId,
+      arenaId: battle.arenaId,
+      cloneCount: battle.cloneCount,
+      seed,
+      avatar,
+      customEnemies: battle.customEnemies,
+    })
+  } catch {
+    return { ok: false, error: 'Could not start battle' }
+  }
 
   if (!options) {
     return {

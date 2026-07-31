@@ -35,6 +35,12 @@ const COMMIT_BASE_TICKS = 22
 /** Reaction delay when a new foe enters vision. */
 const REACT_BASE_TICKS = 4
 
+/**
+ * Bumped when the same seed + options can produce a different battle.
+ * Share links stamp this so recipients know when a replay may diverge.
+ */
+export const SIM_VERSION = 1
+
 /** Per-unit fighting style baked from attrs + id hash (clones diverge). */
 type Personality = {
   visionMult: number
@@ -735,9 +741,9 @@ function runChaos(ctx: SimContext): void {
   }
 
   if (kind === 'panic') {
-    unit.stunTicks = Math.max(unit.stunTicks, 8)
     const angle = ctx.rng.nextFloat() * Math.PI * 2
     const flee = 2.5
+    // Move before stun — stun would no-op moveToward.
     moveToward(
       ctx,
       unit,
@@ -745,6 +751,7 @@ function runChaos(ctx: SimContext): void {
       unit.z + Math.sin(angle) * flee,
       moveSpeed(unit, ctx.speedMult) * 2.2,
     )
+    unit.stunTicks = Math.max(unit.stunTicks, 8)
     emit(ctx, { type: 'chaos', payload: {
       kind,
       unitId: unit.id,

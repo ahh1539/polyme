@@ -237,4 +237,41 @@ describe('enemy catalog balance', () => {
     expect(benchmark.playerWins).toBeGreaterThanOrEqual(180)
     expect(benchmark.enemyWins).toBeLessThanOrEqual(20)
   })
+
+  it('predicts odds that cross 50% near the empirical clone-count crossover', () => {
+    const activeConfig = {
+      ...defaultAvatarConfig(),
+      quick: { ...defaultAvatarConfig().quick, fitness: 'active' as const },
+    }
+    const attrs = computeCombatAttrs(activeConfig)
+    const gorilla = entry('gorilla')
+    const enemies = [
+      {
+        kind: gorilla.kind,
+        name: gorilla.label,
+        count: 2,
+        attrs: gorilla.attrs,
+        hp: gorilla.hp,
+      },
+    ]
+
+    const series: number[] = []
+    for (let n = 1; n <= 20; n++) {
+      series.push(estimateOdds(attrs, n, enemies))
+    }
+
+    for (let i = 1; i < series.length; i++) {
+      expect(series[i]!).toBeGreaterThanOrEqual(series[i - 1]!)
+    }
+
+    // Empirical crossover for active humans vs 2 gorillas sits between 3 (~0%)
+    // and 6 (~96%). Odds should cross 50% in that band.
+    // Before recalibration: 3→27%, 6→41% (never crossed 50%).
+    // After (count^1.25, steepness 9): 3→~16%, 6→~54%.
+    expect(series[2]!).toBeLessThan(0.5) // 3 clones
+    expect(series[5]!).toBeGreaterThan(0.5) // 6 clones
+    const crossAt = series.findIndex((odds) => odds >= 0.5) + 1
+    expect(crossAt).toBeGreaterThanOrEqual(4)
+    expect(crossAt).toBeLessThanOrEqual(7)
+  })
 })

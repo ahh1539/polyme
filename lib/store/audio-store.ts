@@ -77,6 +77,18 @@ export const useAudioStore = create<AudioStore>()(
         musicVolume: state.musicVolume,
         sfxVolume: state.sfxVolume,
       }),
+      merge: (persisted, current) => {
+        const value =
+          typeof persisted === 'object' && persisted !== null
+            ? (persisted as Partial<AudioPrefs>)
+            : {}
+        return {
+          ...current,
+          muted: typeof value.muted === 'boolean' ? value.muted : current.muted,
+          musicVolume: sanitizeVolume(value.musicVolume, current.musicVolume),
+          sfxVolume: sanitizeVolume(value.sfxVolume, current.sfxVolume),
+        }
+      },
       onRehydrateStorage: () => (state) => {
         state?.syncToManager()
       },
@@ -85,5 +97,12 @@ export const useAudioStore = create<AudioStore>()(
 )
 
 function clamp01(n: number): number {
+  if (!Number.isFinite(n)) return 0
   return Math.max(0, Math.min(1, n))
+}
+
+function sanitizeVolume(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value)
+    ? clamp01(value)
+    : fallback
 }

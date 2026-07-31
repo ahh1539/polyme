@@ -29,7 +29,8 @@ function now(ctx: AudioContext): number {
 
 function masterGain(ctx: AudioContext, volume: number): GainNode {
   const g = ctx.createGain()
-  g.gain.value = Math.max(0, Math.min(1, volume))
+  const safe = Number.isFinite(volume) ? Math.max(0, Math.min(1, volume)) : 0
+  g.gain.value = safe
   g.connect(ctx.destination)
   return g
 }
