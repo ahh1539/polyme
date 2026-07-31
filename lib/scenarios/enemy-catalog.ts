@@ -5,6 +5,7 @@ export const CUSTOM_SCENARIO_ID = 'custom' as const
 
 export type EnemyKindId =
   | 'gorilla'
+  | 'bear'
   | 'goose'
   | 'door'
   | 'athlete'
@@ -33,16 +34,35 @@ export const ENEMY_CATALOG: EnemyCatalogEntry[] = [
     emoji: '🦍',
     nameTemplate: 'Gorilla #{n}',
     attrs: {
-      power: 88,
-      speed: 42,
-      stamina: 82,
-      grit: 78,
-      chaos: 28,
-      crit: 22,
+      power: 100,
+      speed: 56,
+      stamina: 98,
+      grit: 98,
+      chaos: 24,
+      crit: 42,
     },
-    hp: 240,
+    hp: 340,
     defaultCount: 5,
     countMax: 50,
+  },
+  {
+    kind: 'bear',
+    label: 'Brown Bear',
+    emoji: '🐻',
+    nameTemplate: 'Brown Bear #{n}',
+    attrs: {
+      // Apex brawler: a brown bear is fast in a burst, hard to rattle, and
+      // should feel like a boss encounter rather than a reskinned gorilla.
+      power: 100,
+      speed: 74,
+      stamina: 100,
+      grit: 100,
+      chaos: 25,
+      crit: 45,
+    },
+    hp: 780,
+    defaultCount: 1,
+    countMax: 6,
   },
   {
     kind: 'goose',

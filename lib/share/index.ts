@@ -7,5 +7,6 @@ export {
   buildChallengeUrl,
   applyQuickToConfig,
   isArenaId,
+  isSafeShareSeed,
 } from './codec'
 export type { SharePayload, ChallengeQuery } from './codec'

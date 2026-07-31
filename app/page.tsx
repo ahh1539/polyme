@@ -1,4 +1,4 @@
-import Link from 'next/link';
+import { HomeCTAs } from '@/components/home/HomeCTAs';
 import { HomeHeroCanvas } from '@/components/home/HomeHeroCanvas';
 
 export default function Home() {
@@ -49,15 +49,10 @@ export default function Home() {
             and Black Friday doors.
           </p>
           <div
-            className="poly-fade-up mt-8 flex flex-wrap items-center gap-3"
+            className="poly-fade-up mt-8"
             style={{ animationDelay: '0.22s' }}
           >
-            <Link
-              href="/create"
-              className="poly-cta-pulse inline-flex items-center justify-center rounded-2xl border-[4px] border-[var(--poly-ink)] bg-[var(--poly-coral)] px-7 py-3.5 text-base font-extrabold text-white shadow-[5px_5px_0_var(--poly-ink)] transition-transform hover:-translate-y-1 active:translate-y-0 active:shadow-[2px_2px_0_var(--poly-ink)]"
-            >
-              Create your PolyMe
-            </Link>
+            <HomeCTAs />
           </div>
         </div>
       </div>

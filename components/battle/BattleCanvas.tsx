@@ -10,11 +10,12 @@ import {
   CLONE_RENDER_SCALE,
   DEFAULT_BATTLE_MESH,
   type EventCue,
+  type LiveEventBuffer,
   type VisualSyncInfo,
 } from '@/components/battle/BattleUnits'
-import type { MeshParams } from '@/lib/avatar/types'
+import type { HairStyle, MeshParams } from '@/lib/avatar/types'
 import type { ArenaId } from '@/lib/arenas/types'
-import type { BattleEvent, BattleResult, UnitState } from '@/lib/sim/types'
+import type { BattleResult, UnitState } from '@/lib/sim/types'
 
 export type BattleCanvasProps = {
   arenaId: ArenaId
@@ -22,7 +23,8 @@ export type BattleCanvasProps = {
   /** Hybrid: true once battle is spawned (units live in liveUnitsRef). */
   liveActive?: boolean
   liveUnitsRef?: MutableRefObject<UnitState[] | null>
-  liveEvents?: BattleEvent[]
+  /** Hybrid event queue, drained inside the R3F frame loop. */
+  liveEventsRef?: MutableRefObject<LiveEventBuffer>
   playbackTick?: number
   playbackTickRef?: MutableRefObject<number>
   controlledUnitId?: string | null
@@ -30,6 +32,7 @@ export type BattleCanvasProps = {
   firstPerson?: boolean
   meshParams?: MeshParams
   cloneColors?: { skin: string; outfit: string; hair: string }
+  hairStyle?: HairStyle
   onEventCue?: (type: EventCue) => void
   onVisualSync?: (info: VisualSyncInfo) => void
 }
@@ -82,11 +85,12 @@ function FirstPersonCamera({
   syncRef: React.MutableRefObject<VisualSyncInfo | null>
   meshParams?: MeshParams
 }) {
-  const { camera } = useThree()
+  const get = useThree((state) => state.get)
   const lookTarget = useRef(new THREE.Vector3())
 
   useEffect(() => {
-    const cam = camera as THREE.PerspectiveCamera
+    const cam = get().camera as THREE.PerspectiveCamera
+    const sync = syncRef.current
     const prevFov = cam.fov
     cam.fov = FP_FOV
     cam.updateProjectionMatrix()
@@ -94,18 +98,18 @@ function FirstPersonCamera({
       // Runs before OrbitControls' mount effect in the same commit, so it
       // captures a sane third-person baseline instead of clamping to minDistance.
       const u = controlledUnitId
-        ? syncRef.current?.units.find((x) => x.id === controlledUnitId)
+        ? sync?.units.find((x) => x.id === controlledUnitId)
         : null
       if (u) {
-        camera.position.set(u.x + 14, 16, u.z + 14)
-        camera.lookAt(u.x, 0.5, u.z)
+        cam.position.set(u.x + 14, 16, u.z + 14)
+        cam.lookAt(u.x, 0.5, u.z)
       }
       cam.fov = prevFov
       cam.updateProjectionMatrix()
     }
-  }, [camera, controlledUnitId, syncRef])
+  }, [controlledUnitId, get, syncRef])
 
-  useFrame(() => {
+  useFrame((state) => {
     if (!controlledUnitId || !syncRef.current) return
     const u = syncRef.current.units.find(
       (x) => x.id === controlledUnitId && x.alive,
@@ -118,13 +122,13 @@ function FirstPersonCamera({
     const headS = 0.28 * mesh.headScale
     const eyeY = (legH + torsoH + headS * 0.55) * CLONE_RENDER_SCALE
 
-    camera.position.set(u.x, eyeY, u.z)
+    state.camera.position.set(u.x, eyeY, u.z)
     lookTarget.current.set(
       u.x + Math.sin(u.heading),
       eyeY,
       u.z + Math.cos(u.heading),
     )
-    camera.lookAt(lookTarget.current)
+    state.camera.lookAt(lookTarget.current)
   })
 
   return null
@@ -136,7 +140,7 @@ function SceneInner(props: BattleCanvasProps) {
     result,
     liveActive,
     liveUnitsRef,
-    liveEvents,
+    liveEventsRef,
     playbackTick,
     playbackTickRef,
     controlledUnitId,
@@ -144,24 +148,25 @@ function SceneInner(props: BattleCanvasProps) {
     firstPerson,
     meshParams,
     cloneColors,
+    hairStyle,
     onEventCue,
     onVisualSync,
   } = props
 
   const syncRef = useRef<VisualSyncInfo | null>(null)
-  const events = liveActive ? (liveEvents ?? []) : (result?.events ?? [])
-
   return (
     <>
       <ArenaScene arenaId={arenaId} quality="battle" />
       <BattleUnits
-        events={events}
+        events={liveActive ? undefined : result?.events}
         liveUnitsRef={liveActive ? liveUnitsRef : undefined}
+        liveEventsRef={liveActive ? liveEventsRef : undefined}
         visualSyncRef={syncRef}
         playbackTick={playbackTick ?? 0}
         playbackTickRef={playbackTickRef}
         meshParams={meshParams}
         cloneColors={cloneColors}
+        hairStyle={hairStyle}
         controlledUnitId={controlledUnitId}
         firstPerson={firstPerson}
         onEventCue={onEventCue}
@@ -202,7 +207,7 @@ export function BattleCanvas(props: BattleCanvasProps) {
       <Canvas
         shadows
         dpr={[1, 1.5]}
-        camera={{ position: [28, 32, 28], fov: 42, near: 0.1, far: 200 }}
+        camera={{ position: [28, 32, 28], fov: 42, near: 0.1, far: 320 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}
       >
         <Suspense fallback={null}>

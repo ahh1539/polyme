@@ -1,9 +1,9 @@
 export type {
-  Accessory,
   AdvancedStats,
   AvatarConfig,
   BodyType,
   Build,
+  CharacterBrief,
   CombatAttrs,
   DominantHand,
   Fitness,
@@ -15,8 +15,6 @@ export type {
 } from './types';
 
 export {
-  ACCESSORIES,
-  defaultAdvancedStats,
   defaultAvatarConfig,
   defaultQuickStats,
   randomizeAvatarConfig,
@@ -26,6 +24,7 @@ export {
   computeCombatAttrs,
   computeMeLO,
   deriveAdvancedFromQuick,
+  estimateMeLOFromCombatAttrs,
   resolveAdvanced,
 } from './melo';
 

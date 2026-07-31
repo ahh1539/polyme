@@ -1,11 +1,13 @@
 'use client'
 
 import type { ArenaDef } from '@/lib/arenas/types'
+import { getArenaObstacles } from '@/lib/sim/arena-obstacles'
+import { ArenaObstacles } from './ArenaObstacles'
 
 /** Playable pad — keep in sync with sim DEFAULT_ARENA_SIZE. */
 const SIZE = 40
-/** Visual-only outer ground beyond the playable pad. */
-const OUTER = 110
+/** Visual-only outer ground beyond the playable pad (sim stays SIZE). */
+const OUTER = 200
 const HALF = SIZE * 0.5
 
 type Props = { arena: ArenaDef }
@@ -14,6 +16,7 @@ type Props = { arena: ArenaDef }
 export function PlainsArena({ arena }: Props) {
   const g = arena.groundColor
   const accent = arena.accentColor
+  const obstacles = getArenaObstacles('plains')
 
   return (
     <group>
@@ -71,26 +74,27 @@ export function PlainsArena({ arena }: Props) {
         </mesh>
       ))}
 
-      {/* Dirt path strip (diagonal-ish across field) */}
-      <mesh rotation={[-Math.PI / 2, 0.35, 0]} position={[-2, 0.015, 1]} receiveShadow>
+      {/* Dirt path — yaw via Z after laying flat (Y euler tips the plane) */}
+      <mesh rotation={[-Math.PI / 2, 0, 0.35]} position={[-2, 0.015, 1]} receiveShadow>
         <planeGeometry args={[3.2, SIZE * 0.9]} />
         <meshStandardMaterial color="#8B6F47" />
       </mesh>
-      <mesh rotation={[-Math.PI / 2, 0.35, 0]} position={[-1.2, 0.018, 2]} receiveShadow>
+      <mesh rotation={[-Math.PI / 2, 0, 0.35]} position={[-1.2, 0.018, 2]} receiveShadow>
         <planeGeometry args={[1.4, SIZE * 0.75]} />
         <meshStandardMaterial color="#A08050" />
       </mesh>
 
-      {/* Rocks */}
-      <Rock pos={[-12, 0, -10]} scale={[1.4, 0.9, 1.2]} color={accent} />
-      <Rock pos={[14, 0, 8]} scale={[1.1, 0.7, 1]} color="#8a7a5a" />
-      <Rock pos={[8, 0, -14]} scale={[0.8, 0.5, 0.9]} color={accent} />
-      <Rock pos={[-6, 0, 12]} scale={[1, 0.6, 0.8]} color="#7a6a4a" />
-      <Rock pos={[2, 0, -6]} scale={[0.5, 0.35, 0.55]} color="#9a8a6a" />
-      <Rock pos={[-14, 0, 2]} scale={[0.7, 0.45, 0.65]} color="#6e5e42" />
-      <Rock pos={[10, 0, 14]} scale={[0.9, 0.55, 0.75]} color="#95856a" />
-      <Rock pos={[-3, 0, -16]} scale={[0.6, 0.4, 0.5]} color="#857555" />
-      <Rock pos={[16, 0, -4]} scale={[0.55, 0.3, 0.6]} color="#7a6f55" />
+      {/* Edge scatter only — solids rendered by ArenaObstacles (avoid stacking on blockers) */}
+      <Rock pos={[-13, 0, -11]} scale={[0.85, 0.5, 0.75]} color={accent} />
+      <Rock pos={[14, 0, 12]} scale={[0.7, 0.4, 0.65]} color="#8a7a5a" />
+      <Rock pos={[11, 0, -14]} scale={[0.65, 0.38, 0.7]} color={accent} />
+      <Rock pos={[-12, 0, 13]} scale={[0.75, 0.42, 0.6]} color="#7a6a4a" />
+      <Rock pos={[-15, 0, 1]} scale={[0.55, 0.32, 0.5]} color="#6e5e42" />
+      <Rock pos={[15, 0, -2]} scale={[0.5, 0.28, 0.55]} color="#7a6f55" />
+      <Rock pos={[1, 0, 15]} scale={[0.6, 0.35, 0.5]} color="#95856a" />
+      <Rock pos={[-1, 0, -15]} scale={[0.55, 0.3, 0.48]} color="#857555" />
+
+      <ArenaObstacles obstacles={obstacles} />
 
       {/* Fence posts along one edge */}
       {FENCE_POSTS.map((x, i) => (
@@ -154,7 +158,7 @@ export function PlainsArena({ arena }: Props) {
         <meshStandardMaterial color="#5d8250" />
       </mesh>
 
-      {/* Far ridge silhouettes */}
+      {/* Mid / far ridge silhouettes — fill expanded outer ground */}
       <mesh position={[-42, 4, -38]}>
         <boxGeometry args={[24, 8, 14]} />
         <meshStandardMaterial color="#4a6e42" />
@@ -175,6 +179,30 @@ export function PlainsArena({ arena }: Props) {
         <boxGeometry args={[20, 7.5, 14]} />
         <meshStandardMaterial color="#486e45" />
       </mesh>
+      <mesh position={[0, 6, -72]}>
+        <boxGeometry args={[90, 12, 18]} />
+        <meshStandardMaterial color="#3d5f3a" />
+      </mesh>
+      <mesh position={[-70, 5, 10]}>
+        <boxGeometry args={[22, 10, 70]} />
+        <meshStandardMaterial color="#456848" />
+      </mesh>
+      <mesh position={[72, 5.5, -8]}>
+        <boxGeometry args={[20, 11, 75]} />
+        <meshStandardMaterial color="#3f6340" />
+      </mesh>
+      <mesh position={[12, 4.5, 70]}>
+        <boxGeometry args={[80, 9, 16]} />
+        <meshStandardMaterial color="#4a6e42" />
+      </mesh>
+      <mesh position={[-55, 4, -60]}>
+        <boxGeometry args={[30, 8, 24]} />
+        <meshStandardMaterial color="#507550" />
+      </mesh>
+      <mesh position={[58, 4.2, 55]}>
+        <boxGeometry args={[28, 8.5, 22]} />
+        <meshStandardMaterial color="#486e45" />
+      </mesh>
 
       {/* Outer rock / boulder ring */}
       {OUTER_ROCKS.map((r, i) => (
@@ -192,6 +220,10 @@ export function PlainsArena({ arena }: Props) {
       <Cloud pos={[22, 16.5, 34]} scale={[5.5, 0.55, 2.2]} />
       <Cloud pos={[-36, 15, 18]} scale={[5, 0.5, 2]} />
       <Cloud pos={[0, 19, -42]} scale={[8, 0.75, 3]} />
+      <Cloud pos={[-55, 20, -55]} scale={[10, 0.9, 3.5]} />
+      <Cloud pos={[60, 21, -40]} scale={[9, 0.85, 3.2]} />
+      <Cloud pos={[45, 18, 58]} scale={[8, 0.7, 2.8]} />
+      <Cloud pos={[-62, 19, 35]} scale={[7.5, 0.7, 2.6]} />
     </group>
   )
 }
@@ -223,6 +255,13 @@ const OUTER_ROCKS: {
   { pos: [32, 0, 18], scale: [1.6, 1, 1.4], color: '#7a6f55' },
   { pos: [6, 0, -34], scale: [1.3, 0.75, 1.1], color: '#6e5e42' },
   { pos: [-18, 0, -32], scale: [1.7, 1, 1.4], color: '#8a7a5a' },
+  { pos: [-48, 0, -20], scale: [2.2, 1.3, 1.8], color: '#7a6a4a' },
+  { pos: [52, 0, -12], scale: [2, 1.2, 1.7], color: '#8a7a5a' },
+  { pos: [-40, 0, 48], scale: [1.8, 1.0, 1.5], color: '#6e5e42' },
+  { pos: [45, 0, 40], scale: [1.9, 1.1, 1.6], color: '#857555' },
+  { pos: [0, 0, 55], scale: [2.4, 1.4, 2.0], color: '#95856a' },
+  { pos: [-60, 0, 8], scale: [2.1, 1.25, 1.7], color: '#7a6f55' },
+  { pos: [15, 0, -58], scale: [2.0, 1.15, 1.6], color: '#6e5e42' },
 ]
 
 function PlayableEdge({ color, accent }: { color: string; accent: string }) {

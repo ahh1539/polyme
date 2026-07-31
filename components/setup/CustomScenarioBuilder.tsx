@@ -6,6 +6,7 @@ import {
   type CustomEnemyPick,
   type EnemyKindId,
 } from '@/lib/scenarios'
+import { estimateMeLOFromCombatAttrs } from '@/lib/avatar'
 
 type CustomScenarioBuilderProps = {
   picks: CustomEnemyPick[]
@@ -62,7 +63,8 @@ export function CustomScenarioBuilder({
                 <span className="flex-1">
                   <span className="block text-sm font-black">{entry.label}</span>
                   <span className="block text-[11px] font-semibold text-[var(--poly-ink-muted)]">
-                    HP {entry.hp} · PWR {entry.attrs.power}
+                    HP {entry.hp} · PWR {entry.attrs.power} · MeLO{' '}
+                    {estimateMeLOFromCombatAttrs(entry.attrs)}
                   </span>
                 </span>
                 <span

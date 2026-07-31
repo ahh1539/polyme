@@ -1,6 +1,6 @@
 'use client';
 
-import type { AdvancedStats, DominantHand } from '@/lib/avatar';
+import type { AdvancedStats, AvatarConfig, DominantHand } from '@/lib/avatar';
 import { deriveAdvancedFromQuick } from '@/lib/avatar';
 import { useAvatarStore } from '@/lib/store/avatar-store';
 
@@ -24,9 +24,27 @@ const SLIDERS: {
   { key: 'clumsiness', label: 'Clumsiness', min: 0, max: 100 },
 ];
 
-export function AdvancedStatsPanel() {
-  const config = useAvatarStore((s) => s.config);
+export function AdvancedStatsPanel({
+  config: controlledConfig,
+  onConfigChange,
+}: {
+  config?: AvatarConfig;
+  onConfigChange?: (config: AvatarConfig) => void;
+} = {}) {
+  const storedConfig = useAvatarStore((s) => s.config);
   const setAdvanced = useAvatarStore((s) => s.setAdvanced);
+  const config = controlledConfig ?? storedConfig;
+
+  const updateAdvanced = (partial: Partial<AdvancedStats>) => {
+    if (controlledConfig && onConfigChange) {
+      onConfigChange({
+        ...controlledConfig,
+        advanced: { ...controlledConfig.advanced, ...partial },
+      });
+      return;
+    }
+    setAdvanced(partial);
+  };
 
   const resolved = {
     ...deriveAdvancedFromQuick(config.quick),
@@ -67,7 +85,7 @@ export function AdvancedStatsPanel() {
               step={step}
               value={resolved[key]}
               onChange={(e) =>
-                setAdvanced({ [key]: Number(e.target.value) })
+                updateAdvanced({ [key]: Number(e.target.value) })
               }
               className="poly-slider w-full"
             />
@@ -81,7 +99,7 @@ export function AdvancedStatsPanel() {
           <select
             value={resolved.dominantHand}
             onChange={(e) =>
-              setAdvanced({ dominantHand: e.target.value as DominantHand })
+              updateAdvanced({ dominantHand: e.target.value as DominantHand })
             }
             className="w-full rounded-xl border-[3px] border-[var(--poly-ink)] bg-white px-3 py-2.5 text-sm font-semibold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] outline-none focus:border-[var(--poly-coral)]"
           >

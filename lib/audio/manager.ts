@@ -5,6 +5,7 @@ import {
   playVictory,
   type SfxName,
 } from '@/lib/audio/procedural'
+import { SfxPlaybackGate } from '@/lib/audio/sfx-gate'
 
 export type MusicBed = 'menu' | 'battle'
 export type StingerKind = 'victory' | 'defeat'
@@ -17,7 +18,7 @@ type MusicHandle = {
  * Singleton audio facade. Procedural Web Audio beds + SFX.
  * Call unlock() after the first user gesture.
  */
-class AudioManagerImpl {
+export class AudioManagerImpl {
   musicVolume = 0.55
   sfxVolume = 0.75
   muted = false
@@ -27,7 +28,11 @@ class AudioManagerImpl {
   private music: MusicHandle | null = null
   private ambienceTimer: ReturnType<typeof setInterval> | null = null
   private currentBed: MusicBed | null = null
+  private requestedBed: MusicBed | null = null
+  private currentAmbience: string | null = null
+  private requestedAmbience: string | null = null
   private unlockBound = false
+  private readonly sfxGate = new SfxPlaybackGate()
 
   get isUnlocked(): boolean {
     return this.unlocked
@@ -70,9 +75,12 @@ class AudioManagerImpl {
   setMuted(m: boolean): void {
     this.muted = m
     if (m) {
-      this.stopMusic()
-      this.stopAmbience()
+      this.stopActiveMusic()
+      this.stopActiveAmbience()
+      return
     }
+    this.startRequestedMusic()
+    this.startRequestedAmbience()
   }
 
   private effectiveSfx(): number {
@@ -91,46 +99,80 @@ class AudioManagerImpl {
   playSfx(name: SfxName): void {
     const ctx = this.ensureCtx()
     if (!ctx || this.muted) return
+    if (!this.sfxGate.shouldPlay(name, Date.now())) return
     void ctx.resume()
     playSfxByName(ctx, name, this.effectiveSfx())
   }
 
   playMusic(bed: MusicBed): void {
-    if (this.currentBed === bed && this.music) return
-    this.stopMusic()
+    this.requestedBed = bed
+    this.startRequestedMusic()
+  }
+
+  private startRequestedMusic(): void {
+    if (this.muted || !this.requestedBed) return
+    if (this.currentBed === this.requestedBed && this.music) return
+    this.stopActiveMusic()
     const ctx = this.ensureCtx()
-    if (!ctx || this.muted) return
+    if (!ctx) return
     void ctx.resume()
-    this.currentBed = bed
+    this.currentBed = this.requestedBed
     this.music =
-      bed === 'menu' ? startMenuBed(ctx, () => this.effectiveMusic()) : startBattleBed(ctx, () => this.effectiveMusic())
+      this.requestedBed === 'menu'
+        ? startMenuBed(ctx, () => this.effectiveMusic())
+        : startBattleBed(ctx, () => this.effectiveMusic())
   }
 
   stopMusic(): void {
+    this.requestedBed = null
+    this.stopActiveMusic()
+  }
+
+  private stopActiveMusic(): void {
     this.music?.stop()
     this.music = null
     this.currentBed = null
   }
 
   playAmbience(arenaKey: string): void {
-    this.stopAmbience()
+    this.requestedAmbience = arenaKey
+    this.startRequestedAmbience()
+  }
+
+  private startRequestedAmbience(): void {
+    if (this.muted || !this.requestedAmbience) return
+    if (this.currentAmbience === this.requestedAmbience && this.ambienceTimer) {
+      return
+    }
+    this.stopActiveAmbience()
     const ctx = this.ensureCtx()
-    if (!ctx || this.muted) return
+    if (!ctx) return
     void ctx.resume()
+    this.currentAmbience = this.requestedAmbience
 
     const tick = () => {
-      if (this.muted || !this.ctx) return
-      playAmbienceStub(this.ctx, this.effectiveSfx() * 0.45, arenaKey)
+      if (this.muted || !this.ctx || !this.currentAmbience) return
+      playAmbienceStub(
+        this.ctx,
+        this.effectiveSfx() * 0.45,
+        this.currentAmbience,
+      )
     }
     tick()
     this.ambienceTimer = setInterval(tick, 2800)
   }
 
   stopAmbience(): void {
+    this.requestedAmbience = null
+    this.stopActiveAmbience()
+  }
+
+  private stopActiveAmbience(): void {
     if (this.ambienceTimer) {
       clearInterval(this.ambienceTimer)
       this.ambienceTimer = null
     }
+    this.currentAmbience = null
   }
 
   playStinger(kind: StingerKind): void {

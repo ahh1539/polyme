@@ -4,6 +4,23 @@ export type { SeededRng } from './seeded-rng'
 export { getArenaModifiers, ARENA_MODIFIERS } from './arena-modifiers'
 export type { ArenaModifiers } from './arena-modifiers'
 
+export {
+  combatAttributePower,
+  combatThreat,
+  estimateCombatOdds,
+} from './balance'
+
+export {
+  ARENA_OBSTACLES,
+  UNIT_BODY_RADIUS,
+  getArenaObstacles,
+} from './arena-obstacles'
+export type {
+  AabbObstacle,
+  ArenaObstacle,
+  CircleObstacle,
+} from './arena-obstacles'
+
 export { runBattle, createLiveBattle } from './engine'
 
 export type {

@@ -11,6 +11,7 @@ import type {
   AvatarConfig,
   QuickStats,
 } from '@/lib/avatar/types';
+import { sanitizeAvatarConfig } from '@/lib/avatar/validation';
 
 type AvatarState = {
   config: AvatarConfig;
@@ -79,6 +80,16 @@ export const useAvatarStore = create<AvatarState>()(
       name: 'polyme-avatar',
       storage: ssrSafeStorage(),
       partialize: (state) => ({ config: state.config }),
+      merge: (persisted, current) => {
+        const value =
+          typeof persisted === 'object' && persisted !== null
+            ? (persisted as { config?: unknown }).config
+            : undefined;
+        return {
+          ...current,
+          config: sanitizeAvatarConfig(value) ?? current.config,
+        };
+      },
     },
   ),
 );

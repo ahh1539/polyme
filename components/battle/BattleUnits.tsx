@@ -16,8 +16,7 @@ import {
   type VoxelJuiceSample,
   type VoxelMotionSample,
 } from '@/components/avatar/VoxelMiniFig'
-import { avatarToMeshParams } from '@/lib/avatar'
-import type { MeshParams, QuickStats } from '@/lib/avatar/types'
+import type { HairStyle, MeshParams } from '@/lib/avatar/types'
 import type {
   AttackPayload,
   BattleEvent,
@@ -29,6 +28,29 @@ import type {
 } from '@/lib/sim/types'
 
 export type EventCue = 'hit' | 'ko' | 'attack' | 'chaos' | 'victory'
+
+/**
+ * Single-producer/single-consumer queue shared by the page RAF and R3F RAF.
+ * `generation` changes only when a new live battle is created or cleaned up.
+ */
+export type LiveEventBuffer = {
+  generation: number
+  events: BattleEvent[]
+  drain(): BattleEvent[]
+}
+
+export function createLiveEventBuffer(): LiveEventBuffer {
+  const buffer: LiveEventBuffer = {
+    generation: 0,
+    events: [],
+    drain() {
+      const pending = buffer.events
+      buffer.events = []
+      return pending
+    },
+  }
+  return buffer
+}
 
 type VisualUnit = {
   id: string
@@ -73,6 +95,8 @@ type BattleUnitsProps = {
   liveUnits?: UnitState[]
   /** Hybrid: mutated each sim tick without React setState. */
   liveUnitsRef?: MutableRefObject<UnitState[] | null>
+  /** Hybrid: bounded incremental queue drained once per rendered frame. */
+  liveEventsRef?: MutableRefObject<LiveEventBuffer>
   /** Camera follow — mutated every frame (no React). */
   visualSyncRef?: MutableRefObject<VisualSyncInfo | null>
   playbackTick?: number
@@ -80,6 +104,7 @@ type BattleUnitsProps = {
   playbackTickRef?: MutableRefObject<number>
   meshParams?: MeshParams
   cloneColors?: { skin: string; outfit: string; hair: string }
+  hairStyle?: HairStyle
   controlledUnitId?: string | null
   /** Hide the controlled unit's own mesh (first-person view). */
   firstPerson?: boolean
@@ -94,6 +119,7 @@ const TEAM_PLAYER_TINT = '#3a86ff'
 const CORPSE_LIFETIME = 2
 /** Fade-out window at the end of CORPSE_LIFETIME. */
 const CORPSE_FADE = 0.35
+const EMPTY_EVENTS: BattleEvent[] = []
 /** Render scale applied to player clones — used by the FP camera for eye-height. */
 export const CLONE_RENDER_SCALE = 0.85
 export const DEFAULT_BATTLE_MESH: MeshParams = {
@@ -216,14 +242,16 @@ function applyPlaybackEvent(
  * hybrid mode mirrors live unit state and juices from new events.
  */
 export function BattleUnits({
-  events = [],
+  events = EMPTY_EVENTS,
   liveUnits,
   liveUnitsRef,
+  liveEventsRef,
   visualSyncRef,
   playbackTick = 0,
   playbackTickRef,
   meshParams,
   cloneColors,
+  hairStyle = 'short',
   controlledUnitId,
   firstPerson,
   onEventCue,
@@ -233,15 +261,23 @@ export function BattleUnits({
   const despawnedIds = useRef(new Set<string>())
   const lastEventIndex = useRef(-1)
   const cue = useRef(onEventCue)
-  cue.current = onEventCue
   const sync = useRef(onVisualSync)
-  sync.current = onVisualSync
   const [unitIds, setUnitIds] = useState<string[]>([])
   const liveMode = liveUnits != null || liveUnitsRef != null
   const wasLive = useRef(false)
+  const liveGeneration = useRef(-1)
+  const idsNeedRefresh = useRef(false)
   const lastLiving = useRef({ player: -1, enemy: -1 })
   // Reused buffer for visualSyncRef — avoid allocating units[] every frame.
   const syncUnitsBuf = useRef<VisualSyncInfo['units']>([])
+
+  useEffect(() => {
+    cue.current = onEventCue
+  }, [onEventCue])
+
+  useEffect(() => {
+    sync.current = onVisualSync
+  }, [onVisualSync])
 
   const mesh = useMemo(
     () => meshParams ?? DEFAULT_BATTLE_MESH,
@@ -254,16 +290,19 @@ export function BattleUnits({
     hair: '#1a1a1a',
   }
 
-  // Auto: reset when event log identity changes.
-  // Hybrid: reset only when entering live mode — never on events append.
+  const autoEvents = liveMode ? EMPTY_EVENTS : events
+
+  // Auto: reset when the replay log changes. Hybrid reset is generation-based
+  // in useFrame, so event identity/queue writes never reset live visuals.
   useEffect(() => {
     if (liveMode) {
       if (!wasLive.current) {
         visuals.current = emptyMap()
         despawnedIds.current.clear()
         lastEventIndex.current = -1
-        setUnitIds([])
+        idsNeedRefresh.current = true
         lastLiving.current = { player: -1, enemy: -1 }
+        liveGeneration.current = -1
         wasLive.current = true
       }
       return
@@ -272,9 +311,10 @@ export function BattleUnits({
     visuals.current = emptyMap()
     despawnedIds.current.clear()
     lastEventIndex.current = -1
-    setUnitIds([])
+    idsNeedRefresh.current = true
     lastLiving.current = { player: -1, enemy: -1 }
-  }, [events, liveMode])
+    liveGeneration.current = -1
+  }, [autoEvents, liveMode])
 
   const refreshIds = useCallback(() => {
     const next = [...visuals.current.keys()]
@@ -291,14 +331,28 @@ export function BattleUnits({
 
   useFrame((_, dt) => {
     const map = visuals.current
-    let idsDirty = false
+    let idsDirty = idsNeedRefresh.current
+    idsNeedRefresh.current = false
     const live = liveUnitsRef?.current ?? liveUnits ?? null
 
     if (live) {
+      const eventBuffer = liveEventsRef?.current
+      if (
+        eventBuffer &&
+        liveGeneration.current !== eventBuffer.generation
+      ) {
+        map.clear()
+        despawnedIds.current.clear()
+        lastEventIndex.current = -1
+        lastLiving.current = { player: -1, enemy: -1 }
+        liveGeneration.current = eventBuffer.generation
+        idsDirty = true
+      }
+
       const seen = new Set<string>()
       for (const u of live) {
         seen.add(u.id)
-        let v = map.get(u.id)
+        const v = map.get(u.id)
         if (!v) {
           // Sim keeps corpses forever — don't resurrect ones we already despawned,
           // and skip units that were already dead the first time we saw them.
@@ -360,10 +414,17 @@ export function BattleUnits({
         }
       }
 
-      const start = lastEventIndex.current + 1
-      for (let i = start; i < events.length; i++) {
-        juiceEvent(map, events[i]!, cue)
-        lastEventIndex.current = i
+      if (eventBuffer) {
+        for (const event of eventBuffer.drain()) {
+          juiceEvent(map, event, cue)
+        }
+      } else {
+        // Backward-compatible live snapshot mode for callers without a queue.
+        const start = lastEventIndex.current + 1
+        for (let i = start; i < events.length; i++) {
+          juiceEvent(map, events[i]!, cue)
+          lastEventIndex.current = i
+        }
       }
     } else {
       let i = lastEventIndex.current + 1
@@ -475,6 +536,7 @@ export function BattleUnits({
           visuals={visuals}
           mesh={mesh}
           colors={colors}
+          hairStyle={hairStyle}
           controlledUnitId={controlledUnitId}
           firstPerson={firstPerson}
         />
@@ -488,6 +550,7 @@ function UnitMesh({
   visuals,
   mesh,
   colors,
+  hairStyle,
   controlledUnitId,
   firstPerson,
 }: {
@@ -495,6 +558,7 @@ function UnitMesh({
   visuals: MutableRefObject<Map<string, VisualUnit>>
   mesh: MeshParams
   colors: { skin: string; outfit: string; hair: string }
+  hairStyle: HairStyle
   controlledUnitId?: string | null
   firstPerson?: boolean
 }) {
@@ -521,7 +585,10 @@ function UnitMesh({
 
   useFrame((_, dt) => {
     const v = visuals.current.get(id)
-    if (!v || !ref.current) return
+    if (!v || !ref.current) {
+      if (ref.current) ref.current.visible = false
+      return
+    }
     ref.current.position.set(v.x, 0, v.z)
 
     // Shrink away in the last beat before despawn.
@@ -579,6 +646,7 @@ function UnitMesh({
       {isClone ? (
         <VoxelMiniFig
           mesh={mesh}
+          hairStyle={hairStyle}
           colors={{
             skin: colors.skin,
             outfit: colors.outfit,
@@ -602,8 +670,4 @@ function UnitMesh({
       )}
     </group>
   )
-}
-
-export function meshFromQuick(quick: QuickStats): MeshParams {
-  return avatarToMeshParams(quick)
 }

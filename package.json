@@ -2,25 +2,33 @@
   "name": "polyme",
   "version": "0.1.0",
   "private": true,
+  "engines": {
+    "node": ">=20.9.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test": "vitest run",
+    "test:ai": "vitest run test/ai-character-forge.test.ts",
+    "smoke:ai": "POLYME_CHARACTER_AI_PROVIDER=fixture vite-node -c vitest.config.ts scripts/smoke-character-ai.ts",
+    "smoke:ai:live": "POLYME_CHARACTER_AI_PROVIDER=openai vite-node -c vitest.config.ts scripts/smoke-character-ai.ts"
   },
   "dependencies": {
+    "@ai-sdk/openai": "^3.0.90",
     "@react-three/drei": "^10.7.7",
     "@react-three/fiber": "^9.6.1",
-    "howler": "^2.2.4",
+    "ai": "^6.0.0",
     "next": "16.2.12",
     "react": "19.2.4",
     "react-dom": "19.2.4",
     "three": "^0.185.1",
+    "zod": "^4.0.0",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4",
-    "@types/howler": "^2.2.13",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
@@ -28,6 +36,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.2.12",
     "tailwindcss": "^4",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.4"
   }
 }

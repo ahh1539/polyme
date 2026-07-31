@@ -1,16 +1,37 @@
 'use client';
 
 import { computeMeLO } from '@/lib/avatar';
+import type { AvatarConfig } from '@/lib/avatar';
 import { useAvatarStore } from '@/lib/store/avatar-store';
 
 const MIN = 400;
 const MAX = 1600;
 
-export function MeLODial() {
-  const config = useAvatarStore((s) => s.config);
+/** Semicircle path length for r=80 (π × 80). */
+const ARC_LEN = Math.PI * 80;
+
+/**
+ * Needle defaults to pointing +X (right). Map score → rotation so it
+ * sweeps the upper semicircle: left (−180°) → top (−90°) → right (0°).
+ * Previous −120…+120 range aimed the tip below the pivot and clipped it
+ * out of the viewBox — which is why only the coral hub showed.
+ */
+function needleAngle(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t));
+  return -180 + clamped * 180;
+}
+
+export type MeLODialProps = {
+  /** Optional draft config. When absent, the live Zustand config is rendered. */
+  config?: AvatarConfig;
+};
+
+export function MeLODial({ config: previewConfig }: MeLODialProps = {}) {
+  const storeConfig = useAvatarStore((s) => s.config);
+  const config = previewConfig ?? storeConfig;
   const { score, label } = computeMeLO(config);
   const t = (score - MIN) / (MAX - MIN);
-  const angle = -120 + t * 240;
+  const angle = needleAngle(t);
 
   return (
     <div className="melo-dial relative overflow-hidden rounded-2xl border-[3px] border-[var(--poly-ink)] bg-white px-4 py-4 shadow-[4px_4px_0_var(--poly-ink)]">
@@ -28,8 +49,21 @@ export function MeLODial() {
         </p>
       </div>
 
-      <div className="relative mx-auto h-24 w-44">
-        <svg viewBox="0 0 200 110" className="h-full w-full" aria-hidden>
+      <div className="relative mx-auto h-28 w-48">
+        <svg
+          viewBox="0 0 200 120"
+          className="h-full w-full overflow-visible"
+          aria-hidden
+        >
+          <defs>
+            <linearGradient id="meloGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="var(--poly-sky)" />
+              <stop offset="55%" stopColor="var(--poly-banana)" />
+              <stop offset="100%" stopColor="var(--poly-coral)" />
+            </linearGradient>
+          </defs>
+
+          {/* Track */}
           <path
             d="M 20 100 A 80 80 0 0 1 180 100"
             fill="none"
@@ -38,28 +72,28 @@ export function MeLODial() {
             strokeLinecap="round"
             opacity="0.12"
           />
+          {/* Value fill */}
           <path
             d="M 20 100 A 80 80 0 0 1 180 100"
             fill="none"
             stroke="url(#meloGrad)"
             strokeWidth="14"
             strokeLinecap="round"
-            strokeDasharray={`${t * 251} 251`}
+            strokeDasharray={`${t * ARC_LEN} ${ARC_LEN}`}
           />
-          <defs>
-            <linearGradient id="meloGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="var(--poly-sky)" />
-              <stop offset="55%" stopColor="var(--poly-banana)" />
-              <stop offset="100%" stopColor="var(--poly-coral)" />
-            </linearGradient>
-          </defs>
+
+          {/* Needle — tip sits just inside the arc stroke */}
           <g transform={`translate(100 100) rotate(${angle})`}>
             <polygon
-              points="0,-8 62,0 0,8"
+              points="0,-6 58,0 0,6"
               fill="var(--poly-ink)"
-              className="transition-transform duration-300"
             />
-            <circle r="10" fill="var(--poly-coral)" stroke="var(--poly-ink)" strokeWidth="3" />
+            <circle
+              r="9"
+              fill="var(--poly-coral)"
+              stroke="var(--poly-ink)"
+              strokeWidth="3"
+            />
           </g>
         </svg>
       </div>

@@ -25,15 +25,6 @@ export type HairStyle =
   | 'bun'
   | 'long';
 
-export type Accessory =
-  | 'none'
-  | 'cap'
-  | 'beanie'
-  | 'glasses'
-  | 'sunglasses'
-  | 'headphones'
-  | 'crown';
-
 export type DominantHand = 'left' | 'right' | 'ambidextrous';
 
 /** Always-visible creator fields. */
@@ -69,9 +60,16 @@ export interface AdvancedStats {
   dominantHand: DominantHand;
 }
 
+/** Human-readable concept data retained alongside the compact avatar config. */
+export interface CharacterBrief {
+  concept: string;
+  visualBrief: string;
+}
+
 export interface AvatarConfig {
   quick: QuickStats;
   advanced?: Partial<AdvancedStats>;
+  brief?: CharacterBrief;
 }
 
 /** Combat attributes ~0–100 after soft caps + traits. */

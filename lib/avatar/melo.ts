@@ -262,10 +262,7 @@ function pickLabel(attrs: CombatAttrs, quick: QuickStats): string {
  * MeLO: jokey ELO-ish rating from combat attrs.
  * Quick alone is enough; Advanced only refines derived defaults.
  */
-export function computeMeLO(config: AvatarConfig): MeLOResult {
-  const attrs = computeCombatAttrs(config);
-  const adv = resolveAdvanced(config);
-
+function weightedCombatAverage(attrs: CombatAttrs): number {
   // Weighted blend — chaos counts less toward “skill”, grit/stamina more durable.
   const weighted =
     attrs.power * 1.1 +
@@ -276,11 +273,25 @@ export function computeMeLO(config: AvatarConfig): MeLOResult {
     attrs.chaos * 0.55;
 
   const weightSum = 1.1 + 1.05 + 1.15 + 1.2 + 0.95 + 0.55;
-  const avg = weighted / weightSum;
+  return weighted / weightSum;
+}
 
-  // Map ~0–100 → 400–1600 with a soft mid bump for readability.
+/**
+ * The same unit-rating math used by player MeLO, for non-human enemies whose
+ * combat attrs already exist. HP stays in the battle simulation; this number
+ * is an apples-to-apples skill profile, not a prediction of a matchup.
+ */
+export function estimateMeLOFromCombatAttrs(attrs: CombatAttrs): number {
+  const avg = weightedCombatAverage(attrs);
   const rawScore = 400 + (avg / 100) * 1200;
-  const score = Math.round(clamp(rawScore, 400, 1600));
+  return Math.round(clamp(rawScore, 400, 1600));
+}
+
+export function computeMeLO(config: AvatarConfig): MeLOResult {
+  const attrs = computeCombatAttrs(config);
+  const adv = resolveAdvanced(config);
+  const avg = weightedCombatAverage(attrs);
+  const score = estimateMeLOFromCombatAttrs(attrs);
 
   const breakdown: Record<string, number> = {
     power: attrs.power,

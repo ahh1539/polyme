@@ -2,13 +2,14 @@
 
 import { useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
-import { defaultAvatarConfig } from '@/lib/avatar/defaults'
 import { launchBattle } from '@/lib/battle/launch'
+import { clampCloneCount } from '@/lib/battle/options'
 import {
   applyQuickToConfig,
   decodeAvatarPayload,
   decodeSharePayload,
   isArenaId,
+  isSafeShareSeed,
 } from '@/lib/share/codec'
 import { getScenario } from '@/lib/scenarios'
 import { useAvatarStore } from '@/lib/store/avatar-store'
@@ -41,18 +42,16 @@ export function ChallengeHydrator({
     if (ran.current) return
     ran.current = true
 
-    let hasBattlePrefs = false
-    let resolvedSeed = seed
+    let resolvedSeed = isSafeShareSeed(seed) ? seed : undefined
     let resolvedScenario = scenario
+    let requestedCloneCount: number | undefined
 
     if (p) {
       const full = decodeSharePayload(p)
       if (full) {
         useBattleStore.getState().setScenarioId(full.scenario)
         useBattleStore.getState().setArenaId(full.arena)
-        if (full.cloneCount != null) {
-          useBattleStore.getState().setCloneCount(full.cloneCount)
-        }
+        requestedCloneCount = full.cloneCount
         if (full.battleMode) {
           useBattleStore.getState().setBattleMode(full.battleMode)
         }
@@ -61,44 +60,51 @@ export function ChallengeHydrator({
           resolvedSeed = full.seed
         }
         resolvedScenario = full.scenario
-        const base = useAvatarStore.getState().config ?? defaultAvatarConfig()
+        const base = useAvatarStore.getState().config
         useAvatarStore.setState({
           config: applyQuickToConfig(base, full.avatar),
         })
-        hasBattlePrefs = true
       }
-    }
-
-    if (resolvedScenario && getScenario(resolvedScenario)) {
-      useBattleStore.getState().setScenarioId(resolvedScenario)
-      hasBattlePrefs = true
     }
 
     if (arena && isArenaId(arena)) {
       useBattleStore.getState().setArenaId(arena)
-      hasBattlePrefs = true
     }
 
     if (resolvedSeed) {
       useBattleStore.getState().setSeed(resolvedSeed)
-      hasBattlePrefs = true
     }
 
     if (avatar) {
       const decoded = decodeAvatarPayload(avatar)
       if (decoded) {
-        const base = useAvatarStore.getState().config ?? defaultAvatarConfig()
+        const base = useAvatarStore.getState().config
         useAvatarStore.setState({
           config: applyQuickToConfig(base, decoded.quick),
         })
         if (decoded.cloneCount != null) {
-          useBattleStore.getState().setCloneCount(decoded.cloneCount)
-          hasBattlePrefs = true
+          requestedCloneCount = decoded.cloneCount
         }
         if (decoded.battleMode) {
           useBattleStore.getState().setBattleMode(decoded.battleMode)
         }
       }
+    }
+
+    const selectedScenario = resolvedScenario
+      ? getScenario(resolvedScenario)
+      : undefined
+    if (selectedScenario) {
+      useBattleStore.getState().setScenarioId(selectedScenario.id)
+      const currentCloneCount = useBattleStore.getState().cloneCount
+      useBattleStore
+        .getState()
+        .setCloneCount(
+          clampCloneCount(
+            requestedCloneCount ?? currentCloneCount,
+            selectedScenario,
+          ),
+        )
     }
 
     const readyForBattle = Boolean(
@@ -116,11 +122,7 @@ export function ChallengeHydrator({
       }
     }
 
-    if (hasBattlePrefs || avatar || p) {
-      router.replace('/setup')
-    } else {
-      router.replace('/setup')
-    }
+    router.replace('/setup')
   }, [seed, scenario, arena, avatar, p, router])
 
   return (

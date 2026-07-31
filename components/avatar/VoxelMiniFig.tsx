@@ -37,7 +37,7 @@ function applyHurtFlash(
   });
 }
 
-function hurtFlashAmount(hit: number, _ko: number) {
+function hurtFlashAmount(hit: number) {
   // Minecraft-style: brief red on the hit only — not while lying dead.
   return Math.min(1, Math.max(0, hit));
 }
@@ -74,6 +74,8 @@ export type VoxelAnimProps = {
 
 type SharedProps = {
   mesh?: MeshParams;
+  /** Explicit hair override — used by battle when `quick` is not passed. */
+  hairStyle?: HairStyle;
   /** 0–1 attack squash pulse */
   attackPulse?: number;
   /** 0–1 hit emissive flash */
@@ -174,7 +176,8 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
         hair: props.quick!.hairColor,
       };
 
-  const hairStyle: HairStyle | 'short' = props.quick?.hairStyle ?? 'short';
+  const hairStyle: HairStyle =
+    props.hairStyle ?? props.quick?.hairStyle ?? 'short';
   const crown = highlight || showCrown;
 
   const root = useRef<Group>(null);
@@ -269,7 +272,7 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
       rightArm.current.rotation.x = armSwing + attack * 0.85;
     }
 
-    applyHurtFlash(root.current, hurtFlashAmount(hit, ko), lastHurt);
+    applyHurtFlash(root.current, hurtFlashAmount(hit), lastHurt);
   });
 
   const outfit = colors.teamTint ?? colors.outfit;
@@ -406,17 +409,48 @@ function HairBlocks({
     case 'ponytail':
       return (
         <group>
-          <mesh position={[0, top + headS * 0.02, 0.02]} castShadow={castShadow}>
-            <boxGeometry args={[headS * 1.05, headS * 0.26, headS * 0.95]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
+          {/* Crown — overhangs the head so no side pieces (avoids z-fight) */}
           <mesh
-            position={[0, headY - headS * 0.1, -headS * 0.55]}
+            position={[0, top + headS * 0.02, -headS * 0.02]}
             castShadow={castShadow}
           >
-            <boxGeometry args={[headS * 0.22, headS * 0.7, headS * 0.22]} />
+            <boxGeometry args={[headS * 1.14, headS * 0.28, headS * 1.0]} />
             <meshStandardMaterial color={color} />
           </mesh>
+          {/* Back plate — bridges crown into the gather */}
+          <mesh
+            position={[0, headY + headS * 0.18, -headS * 0.52]}
+            castShadow={castShadow}
+          >
+            <boxGeometry args={[headS * 0.9, headS * 0.55, headS * 0.24]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+          {/* High gather knot */}
+          <mesh
+            position={[0, top - headS * 0.02, -headS * 0.62]}
+            castShadow={castShadow}
+          >
+            <boxGeometry args={[headS * 0.34, headS * 0.3, headS * 0.3]} />
+            <meshStandardMaterial color={color} />
+          </mesh>
+          {/* Continuous tapered tail — one parent, overlapping segments */}
+          <group
+            position={[0, top - headS * 0.12, -headS * 0.72]}
+            rotation={[-0.55, 0, 0]}
+          >
+            <mesh position={[0, -headS * 0.22, 0]} castShadow={castShadow}>
+              <boxGeometry args={[headS * 0.26, headS * 0.52, headS * 0.26]} />
+              <meshStandardMaterial color={color} />
+            </mesh>
+            <mesh position={[0, -headS * 0.58, 0]} castShadow={castShadow}>
+              <boxGeometry args={[headS * 0.2, headS * 0.42, headS * 0.2]} />
+              <meshStandardMaterial color={color} />
+            </mesh>
+            <mesh position={[0, -headS * 0.9, 0]} castShadow={castShadow}>
+              <boxGeometry args={[headS * 0.14, headS * 0.36, headS * 0.14]} />
+              <meshStandardMaterial color={color} />
+            </mesh>
+          </group>
         </group>
       );
     case 'afro':
@@ -515,7 +549,7 @@ function Crown({ y, castShadow = true }: { y: number; castShadow?: boolean }) {
   );
 }
 
-type EnemyAnimMode = 'legs' | 'hop' | 'lurch';
+type EnemyAnimMode = 'legs' | 'hop' | 'lurch' | 'heavy';
 
 /**
  * Chunky Crossy-Road-style enemy silhouettes with walk / attack / hit juice.
@@ -568,7 +602,9 @@ export function VoxelEnemyMesh({
     const liveVz = sample?.vz ?? vz;
     const isMoving =
       liveMoving || (anim?.walkPhase != null && anim.walkPhase > 0);
-    if (isMoving) phase.current += dt * (mode === 'hop' ? 9 : 10);
+    if (isMoving) {
+      phase.current += dt * (mode === 'hop' ? 9 : mode === 'heavy' ? 7 : 10);
+    }
     else if (anim?.walkPhase != null) phase.current = anim.walkPhase;
     else phase.current += dt * 0.2;
 
@@ -595,6 +631,8 @@ export function VoxelEnemyMesh({
           bob = Math.abs(Math.sin(phase.current)) * 0.08;
         } else if (mode === 'lurch') {
           bob = Math.sin(phase.current * 0.5) * 0.03;
+        } else if (mode === 'heavy') {
+          bob = Math.sin(phase.current * 0.5) * 0.025;
         } else {
           bob = Math.abs(Math.sin(phase.current)) * 0.04;
         }
@@ -612,10 +650,12 @@ export function VoxelEnemyMesh({
       body.current.scale.set(stretch, squash, stretch);
       body.current.rotation.x =
         walk * Math.min(0.18, speed * 0.03 + 0.06) + attack * 0.3;
+      body.current.rotation.z =
+        mode === 'heavy' ? Math.sin(phase.current * 0.5) * 0.035 : 0;
     }
 
-    if (mode === 'legs') {
-      const legSwing = swing * 0.65;
+    if (mode === 'legs' || mode === 'heavy') {
+      const legSwing = swing * (mode === 'heavy' ? 0.48 : 0.65);
       if (leftLimb.current)
         leftLimb.current.rotation.x = legSwing + attack * 0.4;
       if (rightLimb.current)
@@ -630,7 +670,7 @@ export function VoxelEnemyMesh({
         rightLimb.current.rotation.x = -swing * 0.35 + attack * 0.5;
     }
 
-    applyHurtFlash(root.current, hurtFlashAmount(hit, ko), lastHurt);
+    applyHurtFlash(root.current, hurtFlashAmount(hit), lastHurt);
   });
 
   return (
@@ -701,6 +741,60 @@ function enemyBody(kind: string): EnemyBlueprint {
         rightParts: [
           { pos: [0, -0.35, 0.05], size: [0.32, 0.85, 0.32], color: '#4a2f18' },
           { pos: [0, -0.78, 0.12], size: [0.34, 0.22, 0.34], color: '#3d2814' },
+        ],
+      };
+    case 'bear':
+      // Low, broad quadruped: cinnamon chest, expressive muzzle, and four
+      // chunky paws make the silhouette read even at army-scale.
+      return {
+        animMode: 'heavy',
+        staticParts: [
+          // Barrel and shoulder ruff
+          { pos: [0, 0.75, -0.06], size: [1.08, 0.76, 1.02], color: '#5a351f' },
+          { pos: [0, 0.84, 0.29], size: [0.92, 0.62, 0.66], color: '#754727' },
+          { pos: [0, 0.65, 0.48], size: [0.64, 0.38, 0.3], color: '#b87943' },
+          { pos: [0, 1.03, 0.31], size: [0.56, 0.42, 0.5], color: '#87502e' },
+          // Head, cheeks, and broad muzzle
+          { pos: [0, 1.3, 0.5], size: [0.62, 0.54, 0.6], color: '#633a23' },
+          { pos: [-0.12, 1.16, 0.81], size: [0.23, 0.23, 0.28], color: '#bb7c48' },
+          { pos: [0.12, 1.16, 0.81], size: [0.23, 0.23, 0.28], color: '#bb7c48' },
+          { pos: [0, 1.18, 1.0], size: [0.16, 0.12, 0.12], color: '#25140f' },
+          { pos: [0, 1.08, 0.98], size: [0.1, 0.04, 0.04], color: '#3a1e15' },
+          // Warm ears with inset centers
+          { pos: [-0.22, 1.58, 0.45], size: [0.22, 0.22, 0.2], color: '#704326' },
+          { pos: [0.22, 1.58, 0.45], size: [0.22, 0.22, 0.2], color: '#704326' },
+          { pos: [-0.22, 1.58, 0.56], size: [0.11, 0.11, 0.04], color: '#c17b55' },
+          { pos: [0.22, 1.58, 0.56], size: [0.11, 0.11, 0.04], color: '#c17b55' },
+          // Eyes, brows, back highlight, and a little tail
+          { pos: [-0.17, 1.38, 0.79], size: [0.07, 0.07, 0.05], color: '#1c100c' },
+          { pos: [0.17, 1.38, 0.79], size: [0.07, 0.07, 0.05], color: '#1c100c' },
+          { pos: [-0.17, 1.41, 0.82], size: [0.025, 0.025, 0.015], color: '#fff1d0' },
+          { pos: [0.17, 1.41, 0.82], size: [0.025, 0.025, 0.015], color: '#fff1d0' },
+          { pos: [-0.17, 1.45, 0.79], size: [0.14, 0.05, 0.06], color: '#3a2115' },
+          { pos: [0.17, 1.45, 0.79], size: [0.14, 0.05, 0.06], color: '#3a2115' },
+          { pos: [0, 0.82, -0.58], size: [0.3, 0.3, 0.28], color: '#492a1a' },
+        ],
+        leftAnchor: [-0.44, 0.48, 0],
+        rightAnchor: [0.44, 0.48, 0],
+        leftParts: [
+          // Front leg
+          { pos: [0, -0.13, 0.31], size: [0.31, 0.42, 0.34], color: '#633a22' },
+          { pos: [0, -0.35, 0.34], size: [0.39, 0.17, 0.42], color: '#3f2518' },
+          { pos: [0, -0.43, 0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86' },
+          // Rear leg
+          { pos: [0, -0.14, -0.3], size: [0.35, 0.44, 0.38], color: '#6c4024' },
+          { pos: [0, -0.36, -0.33], size: [0.41, 0.17, 0.44], color: '#3f2518' },
+          { pos: [0, -0.44, -0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86' },
+        ],
+        rightParts: [
+          // Front leg
+          { pos: [0, -0.13, 0.31], size: [0.31, 0.42, 0.34], color: '#633a22' },
+          { pos: [0, -0.35, 0.34], size: [0.39, 0.17, 0.42], color: '#3f2518' },
+          { pos: [0, -0.43, 0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86' },
+          // Rear leg
+          { pos: [0, -0.14, -0.3], size: [0.35, 0.44, 0.38], color: '#6c4024' },
+          { pos: [0, -0.36, -0.33], size: [0.41, 0.17, 0.44], color: '#3f2518' },
+          { pos: [0, -0.44, -0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86' },
         ],
       };
     case 'goose':

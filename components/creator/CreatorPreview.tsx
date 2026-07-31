@@ -4,11 +4,12 @@ import { Suspense } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { ContactShadows, Environment, OrbitControls } from '@react-three/drei';
 import { avatarToMeshParams } from '@/lib/avatar';
+import type { AvatarConfig } from '@/lib/avatar';
 import { useAvatarStore } from '@/lib/store/avatar-store';
 import { VoxelMiniFig } from '@/components/avatar/VoxelMiniFig';
 
-function PreviewScene() {
-  const quick = useAvatarStore((s) => s.config.quick);
+function PreviewScene({ config }: { config: AvatarConfig }) {
+  const quick = config.quick;
   const mesh = avatarToMeshParams(quick);
 
   return (
@@ -56,9 +57,25 @@ function PreviewFallback() {
   );
 }
 
-export function CreatorPreview() {
+export type CreatorPreviewProps = {
+  /** Shorter stage for dense layouts (e.g. select `?mode=quick`). */
+  compact?: boolean;
+  /** Optional draft config. When absent, the live Zustand config is rendered. */
+  config?: AvatarConfig;
+};
+
+export function CreatorPreview({ compact = false, config: previewConfig }: CreatorPreviewProps) {
+  const storeConfig = useAvatarStore((s) => s.config);
+  const config = previewConfig ?? storeConfig;
+
   return (
-    <div className="creator-preview relative h-[320px] w-full overflow-hidden rounded-[1.75rem] border-[4px] border-[var(--poly-ink)] bg-[linear-gradient(165deg,#e8f6ff_0%,#fff6d6_55%,#ffe0d6_100%)] shadow-[6px_6px_0_var(--poly-ink)] sm:h-[380px]">
+    <div
+      className={`creator-preview relative w-full overflow-hidden rounded-[1.75rem] border-[4px] border-[var(--poly-ink)] bg-[linear-gradient(165deg,#e8f6ff_0%,#fff6d6_55%,#ffe0d6_100%)] shadow-[6px_6px_0_var(--poly-ink)] ${
+        compact
+          ? 'h-[240px] sm:h-[280px]'
+          : 'h-[320px] sm:h-[380px]'
+      }`}
+    >
       <Suspense fallback={<PreviewFallback />}>
         <Canvas
           shadows
@@ -67,7 +84,7 @@ export function CreatorPreview() {
           dpr={[1, 1.75]}
           className="h-full w-full touch-none"
         >
-          <PreviewScene />
+          <PreviewScene config={config} />
         </Canvas>
       </Suspense>
       <div

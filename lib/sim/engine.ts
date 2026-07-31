@@ -1,4 +1,11 @@
+import {
+  displaceWithObstacles,
+  getArenaObstacles,
+  resolveAgainstObstacles,
+  type ArenaObstacle,
+} from './arena-obstacles'
 import { getArenaModifiers } from './arena-modifiers'
+import { estimateCombatOdds } from './balance'
 import { createSeededRng, type SeededRng } from './seeded-rng'
 import type {
   ArenaId,
@@ -7,7 +14,6 @@ import type {
   BattleResult,
   ChaosKind,
   CombatAttrs,
-  EnemyWave,
   LiveBattle,
   PlayerIntent,
   TeamId,
@@ -29,7 +35,22 @@ const COMMIT_BASE_TICKS = 22
 /** Reaction delay when a new foe enters vision. */
 const REACT_BASE_TICKS = 4
 
+/** Per-unit fighting style baked from attrs + id hash (clones diverge). */
+type Personality = {
+  visionMult: number
+  commitTicks: number
+  revengeWeight: number
+  bossAppetite: number
+  surpriseChance: number
+  fleeHp: number
+  brawler: boolean
+  skirmisher: boolean
+}
+
 type InternalUnit = UnitState & {
+  /** Stable hash/personality are immutable, so compute them once at spawn. */
+  idHash: number
+  personality: Personality
   lastMoveEventTick: number
   attackCooldown: number
   stunTicks: number
@@ -49,18 +70,6 @@ type InternalUnit = UnitState & {
   reactTicks: number
   /** Local shock from watching allies drop nearby (0–1, decays). */
   moraleShock: number
-}
-
-/** Per-unit fighting style baked from attrs + id hash (clones diverge). */
-type Personality = {
-  visionMult: number
-  commitTicks: number
-  revengeWeight: number
-  bossAppetite: number
-  surpriseChance: number
-  fleeHp: number
-  brawler: boolean
-  skirmisher: boolean
 }
 
 /** Per-tick AI scratch — built once so 20v20 stays cheap. */
@@ -83,6 +92,7 @@ type SimContext = {
   maxTicks: number
   arenaSize: number
   arenaId: ArenaId
+  obstacles: readonly ArenaObstacle[]
   speedMult: number
   chaosMult: number
   pileOnBonus: number
@@ -106,38 +116,9 @@ function dist(ax: number, az: number, bx: number, bz: number): number {
   return Math.hypot(dx, dz)
 }
 
-function teamPower(attrs: CombatAttrs): number {
-  return (
-    attrs.power * 1.4 +
-    attrs.speed * 0.7 +
-    attrs.stamina * 0.8 +
-    attrs.grit * 0.9 +
-    attrs.crit * 0.6 +
-    attrs.chaos * 0.25
-  )
-}
-
 function unitMaxHp(attrs: CombatAttrs, override?: number): number {
   if (override != null && override > 0) return override
   return Math.round(BASE_HP + attrs.stamina * STAMINA_HP_SCALE)
-}
-
-function precomputeOdds(
-  playerAttrs: CombatAttrs,
-  playerCount: number,
-  enemies: EnemyWave[],
-): number {
-  const playerTotal = teamPower(playerAttrs) * Math.max(1, playerCount)
-  let enemyTotal = 0
-  for (const wave of enemies) {
-    enemyTotal += teamPower(wave.attrs) * Math.max(0, wave.count)
-  }
-  if (playerTotal + enemyTotal <= 0) return 0.5
-  // Soft logistic so extremes stay in ~0.05–0.95
-  const ratio = playerTotal / (playerTotal + enemyTotal)
-  const centered = (ratio - 0.5) * 4
-  const odds = 1 / (1 + Math.exp(-centered))
-  return clamp(odds, 0.02, 0.98)
 }
 
 function spawnSide(
@@ -148,6 +129,7 @@ function spawnSide(
   attrs: CombatAttrs,
   hp: number | undefined,
   arenaSize: number,
+  obstacles: readonly ArenaObstacle[],
   rng: SeededRng,
   idStart: number,
 ): InternalUnit[] {
@@ -162,23 +144,32 @@ function spawnSide(
     const row = Math.floor(i / cols)
     const jitterX = (rng.nextFloat() - 0.5) * 0.6
     const jitterZ = (rng.nextFloat() - 0.5) * 0.6
-    const x = sideX + (col - (cols - 1) / 2) * spacing * 0.35 + jitterX
-    const z = (row - (Math.ceil(count / cols) - 1) / 2) * spacing + jitterZ
+    let x = sideX + (col - (cols - 1) / 2) * spacing * 0.35 + jitterX
+    let z = (row - (Math.ceil(count / cols) - 1) / 2) * spacing + jitterZ
+    x = clamp(x, -half + 0.5, half - 0.5)
+    z = clamp(z, -half + 0.5, half - 0.5)
+    const cleared = resolveAgainstObstacles(x, z, obstacles)
+    x = clamp(cleared.x, -half + 0.5, half - 0.5)
+    z = clamp(cleared.z, -half + 0.5, half - 0.5)
     const maxHp = unitMaxHp(attrs, hp)
     const num = i + 1
+    const id = `${team}-${kind}-${idStart + i}`
+    const idHash = unitIdHash(id)
     units.push({
-      id: `${team}-${kind}-${idStart + i}`,
+      id,
       team,
       name: count === 1 ? namePrefix : `${namePrefix} #${num}`,
       hp: maxHp,
       maxHp,
-      x: clamp(x, -half + 0.5, half - 0.5),
-      z: clamp(z, -half + 0.5, half - 0.5),
+      x,
+      z,
       alive: true,
       attrs: { ...attrs },
       kind,
       kOs: 0,
       isPlayerControlled: false,
+      idHash,
+      personality: personalityFor(kind, attrs, idHash),
       lastMoveEventTick: -MOVE_EVENT_INTERVAL,
       attackCooldown: 0,
       stunTicks: 0,
@@ -242,8 +233,13 @@ function pickBoss(team: InternalUnit[]): InternalUnit | null {
 }
 
 function buildAiFrame(ctx: SimContext): AiFrame {
-  const players = living(ctx.units, 'player')
-  const enemies = living(ctx.units, 'enemy')
+  const players: InternalUnit[] = []
+  const enemies: InternalUnit[] = []
+  for (const unit of ctx.units) {
+    if (!unit.alive) continue
+    if (unit.team === 'player') players.push(unit)
+    else enemies.push(unit)
+  }
   return {
     players,
     enemies,
@@ -254,10 +250,11 @@ function buildAiFrame(ctx: SimContext): AiFrame {
 }
 
 function nearestEnemy(unit: InternalUnit, units: InternalUnit[]): InternalUnit | null {
-  const foes = living(units, unit.team === 'player' ? 'enemy' : 'player')
+  const enemyTeam = unit.team === 'player' ? 'enemy' : 'player'
   let best: InternalUnit | null = null
   let bestD = Infinity
-  for (const f of foes) {
+  for (const f of units) {
+    if (!f.alive || f.team !== enemyTeam) continue
     const d = dist(unit.x, unit.z, f.x, f.z)
     if (d < bestD) {
       bestD = d
@@ -268,16 +265,19 @@ function nearestEnemy(unit: InternalUnit, units: InternalUnit[]): InternalUnit |
 }
 
 /** Fighting style from combat attrs + stable per-id jitter (identical clones diverge). */
-function personalityOf(unit: InternalUnit): Personality {
-  const h = unitIdHash(unit.id)
+function personalityFor(
+  kind: string,
+  attrs: CombatAttrs,
+  h: number,
+): Personality {
   const jitter = (h % 17) - 8
-  const power = unit.attrs.power + jitter * 0.4
-  const speed = unit.attrs.speed - jitter * 0.25
-  const grit = unit.attrs.grit + ((h % 7) - 3)
-  const chaos = unit.attrs.chaos + ((h % 11) - 5)
+  const power = attrs.power + jitter * 0.4
+  const speed = attrs.speed - jitter * 0.25
+  const grit = attrs.grit + ((h % 7) - 3)
+  const chaos = attrs.chaos + ((h % 11) - 5)
   const skirmisher =
-    unit.kind === 'goose' ||
-    unit.kind === 'athlete' ||
+    kind === 'goose' ||
+    kind === 'athlete' ||
     speed >= 62
   const brawler = !skirmisher && power >= 56 && speed < 58
 
@@ -439,7 +439,7 @@ function chooseTarget(
     if (pile >= 2) score -= (pile - 1) * (style.skirmisher ? 3.4 : 2.6)
 
     if (boss && f.id === boss.id) {
-      const scatter = (unitIdHash(unit.id) % 5) * 0.15
+      const scatter = (unit.idHash % 5) * 0.15
       score += (4.2 - scatter) * style.bossAppetite
     }
 
@@ -478,7 +478,7 @@ function flankAnchor(
   radius: number,
 ): { x: number; z: number } {
   const slots = 12
-  const slot = unitIdHash(unit.id) % slots
+  const slot = unit.idHash % slots
   const angle = (slot / slots) * Math.PI * 2
   return {
     x: target.x + Math.cos(angle) * radius,
@@ -516,8 +516,10 @@ function tryStartRetreat(
 }
 
 function countAttackersOn(target: InternalUnit, units: InternalUnit[]): number {
+  const attackerTeam = target.team === 'player' ? 'enemy' : 'player'
   let n = 0
-  for (const u of living(units, target.team === 'player' ? 'enemy' : 'player')) {
+  for (const u of units) {
+    if (!u.alive || u.team !== attackerTeam) continue
     if (dist(u.x, u.z, target.x, target.z) <= ATTACK_RANGE * 1.35) n++
   }
   return n
@@ -661,8 +663,17 @@ function moveToward(
   const step = Math.min(speed, d)
   const fromX = unit.x
   const fromZ = unit.z
-  unit.x = clamp(unit.x + (dx / d) * step, -half + 0.4, half - 0.4)
-  unit.z = clamp(unit.z + (dz / d) * step, -half + 0.4, half - 0.4)
+  const next = displaceWithObstacles(
+    fromX,
+    fromZ,
+    dx,
+    dz,
+    step,
+    half,
+    ctx.obstacles,
+  )
+  unit.x = next.x
+  unit.z = next.z
 
   const moved = Math.hypot(unit.x - fromX, unit.z - fromZ)
   if (
@@ -821,7 +832,7 @@ function aiAct(ctx: SimContext, unit: InternalUnit, frame: AiFrame): void {
   }
   if (unit.reactTicks > 0) unit.reactTicks -= 1
 
-  const style = personalityOf(unit)
+  const style = unit.personality
   const prevFocus = unit.focusId
   const target = chooseTarget(unit, frame, ctx.rng, style)
   if (!target) return
@@ -914,12 +925,19 @@ function applyPlayerIntent(ctx: SimContext, intent: PlayerIntent | undefined): v
 
   if (len > 0.001) {
     const speed = moveSpeed(unit, ctx.speedMult)
-    const nx = dx / len
-    const nz = dz / len
     const fromX = unit.x
     const fromZ = unit.z
-    unit.x = clamp(unit.x + nx * speed, -half + 0.4, half - 0.4)
-    unit.z = clamp(unit.z + nz * speed, -half + 0.4, half - 0.4)
+    const next = displaceWithObstacles(
+      fromX,
+      fromZ,
+      dx,
+      dz,
+      speed,
+      half,
+      ctx.obstacles,
+    )
+    unit.x = next.x
+    unit.z = next.z
     if (
       Math.hypot(unit.x - fromX, unit.z - fromZ) > 0.02 &&
       ctx.tick - unit.lastMoveEventTick >= MOVE_EVENT_INTERVAL
@@ -942,23 +960,35 @@ function applyPlayerIntent(ctx: SimContext, intent: PlayerIntent | undefined): v
 }
 
 function checkEnd(ctx: SimContext): void {
-  const players = living(ctx.units, 'player')
-  const enemies = living(ctx.units, 'enemy')
-  if (players.length === 0 && enemies.length === 0) {
+  let playerCount = 0
+  let enemyCount = 0
+  let playerHp = 0
+  let enemyHp = 0
+  for (const unit of ctx.units) {
+    if (!unit.alive) continue
+    if (unit.team === 'player') {
+      playerCount++
+      playerHp += unit.hp
+    } else {
+      enemyCount++
+      enemyHp += unit.hp
+    }
+  }
+
+  if (playerCount === 0 && enemyCount === 0) {
     ctx.done = true
     ctx.winner = 'draw'
-  } else if (players.length === 0) {
+  } else if (playerCount === 0) {
     ctx.done = true
     ctx.winner = 'enemy'
-  } else if (enemies.length === 0) {
+  } else if (enemyCount === 0) {
     ctx.done = true
     ctx.winner = 'player'
   } else if (ctx.tick >= ctx.maxTicks) {
     ctx.done = true
     // Whoever has more total HP remaining
-    const pHp = players.reduce((s, u) => s + u.hp, 0)
-    const eHp = enemies.reduce((s, u) => s + u.hp, 0)
-    ctx.winner = pHp === eHp ? 'draw' : pHp > eHp ? 'player' : 'enemy'
+    ctx.winner =
+      playerHp === enemyHp ? 'draw' : playerHp > enemyHp ? 'player' : 'enemy'
   }
 
   if (ctx.done && ctx.winner != null) {
@@ -966,8 +996,8 @@ function checkEnd(ctx: SimContext): void {
   }
 }
 
-function snapshotUnits(units: InternalUnit[]): UnitState[] {
-  return units.map((u) => ({
+function snapshotUnit(u: InternalUnit): UnitState {
+  return {
     id: u.id,
     team: u.team,
     name: u.name,
@@ -980,7 +1010,46 @@ function snapshotUnits(units: InternalUnit[]): UnitState[] {
     kind: u.kind,
     kOs: u.kOs,
     isPlayerControlled: u.isPlayerControlled,
-  }))
+  }
+}
+
+function snapshotUnits(units: InternalUnit[]): UnitState[] {
+  return units.map(snapshotUnit)
+}
+
+/** Keep the live public snapshot stable so a tick does not allocate per unit. */
+function syncUnitSnapshots(
+  snapshots: UnitState[],
+  units: InternalUnit[],
+): UnitState[] {
+  for (let i = 0; i < units.length; i++) {
+    const source = units[i]!
+    let snapshot = snapshots[i]
+    if (!snapshot || snapshot.id !== source.id) {
+      snapshot = snapshotUnit(source)
+      snapshots[i] = snapshot
+      continue
+    }
+
+    snapshot.team = source.team
+    snapshot.name = source.name
+    snapshot.hp = source.hp
+    snapshot.maxHp = source.maxHp
+    snapshot.x = source.x
+    snapshot.z = source.z
+    snapshot.alive = source.alive
+    snapshot.kind = source.kind
+    snapshot.kOs = source.kOs
+    snapshot.isPlayerControlled = source.isPlayerControlled
+    snapshot.attrs.power = source.attrs.power
+    snapshot.attrs.speed = source.attrs.speed
+    snapshot.attrs.stamina = source.attrs.stamina
+    snapshot.attrs.grit = source.attrs.grit
+    snapshot.attrs.chaos = source.attrs.chaos
+    snapshot.attrs.crit = source.attrs.crit
+  }
+  snapshots.length = units.length
+  return snapshots
 }
 
 function buildCallouts(ctx: SimContext): { callouts: string[]; mvpUnitId?: string } {
@@ -1065,8 +1134,9 @@ function initContext(options: BattleOptions): SimContext {
   const maxTicks = options.maxTicks ?? DEFAULT_MAX_TICKS
   const arenaSize = options.arenaSize ?? DEFAULT_ARENA_SIZE
   const mods = getArenaModifiers(options.arenaId)
+  const obstacles = getArenaObstacles(options.arenaId)
   const rng = createSeededRng(options.seed)
-  const odds = precomputeOdds(
+  const odds = estimateCombatOdds(
     options.playerAttrs,
     options.playerCount,
     options.enemies,
@@ -1080,6 +1150,7 @@ function initContext(options: BattleOptions): SimContext {
     options.playerAttrs,
     undefined,
     arenaSize,
+    obstacles,
     rng,
     0,
   )
@@ -1095,6 +1166,7 @@ function initContext(options: BattleOptions): SimContext {
       wave.attrs,
       wave.hp,
       arenaSize,
+      obstacles,
       rng,
       idOffset,
     )
@@ -1119,6 +1191,7 @@ function initContext(options: BattleOptions): SimContext {
     maxTicks,
     arenaSize,
     arenaId: options.arenaId,
+    obstacles,
     speedMult: mods.speedMult,
     chaosMult: mods.chaosMult,
     pileOnBonus: mods.pileOnBonus,
@@ -1210,18 +1283,19 @@ export function runBattle(options: BattleOptions): BattleResult {
 export function createLiveBattle(options: BattleOptions): LiveBattle {
   const ctx = initContext(options)
   let cachedResult: BattleResult | null = null
+  const liveUnits = snapshotUnits(ctx.units)
 
   const api: LiveBattle = {
     state: {
       tick: ctx.tick,
-      units: snapshotUnits(ctx.units),
+      units: liveUnits,
       done: ctx.done,
     },
     tick(playerIntent?: PlayerIntent) {
       if (ctx.done) return
       simTick(ctx, playerIntent)
       api.state.tick = ctx.tick
-      api.state.units = snapshotUnits(ctx.units)
+      api.state.units = syncUnitSnapshots(liveUnits, ctx.units)
       api.state.done = ctx.done
       if (ctx.done) {
         cachedResult = buildResult(ctx)

@@ -1,6 +1,4 @@
 import type {
-  Accessory,
-  AdvancedStats,
   AvatarConfig,
   BodyType,
   Build,
@@ -60,16 +58,6 @@ const HAIR_STYLES: HairStyle[] = [
   'long',
 ];
 
-export const ACCESSORIES: Accessory[] = [
-  'none',
-  'cap',
-  'beanie',
-  'glasses',
-  'sunglasses',
-  'headphones',
-  'crown',
-];
-
 function pick<T>(items: readonly T[]): T {
   return items[Math.floor(Math.random() * items.length)]!;
 }
@@ -96,22 +84,6 @@ export function defaultQuickStats(): QuickStats {
     hairColor: '#3b2f2f',
     outfitColor: '#118ab2',
     name: 'PolyMe',
-  };
-}
-
-/** Sensible filled Advanced defaults when the panel is opened blank. */
-export function defaultAdvancedStats(): AdvancedStats {
-  return {
-    pushUps: 40,
-    cardioFeel: 45,
-    reaction: 50,
-    combatSports: 25,
-    sleepHours: 7,
-    caffeine: 40,
-    fearOfAnimals: 35,
-    stubbornness: 40,
-    clumsiness: 30,
-    dominantHand: 'right',
   };
 }
 

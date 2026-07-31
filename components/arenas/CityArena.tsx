@@ -1,30 +1,33 @@
 'use client'
 
 import type { ArenaDef } from '@/lib/arenas/types'
+import { getArenaObstacles } from '@/lib/sim/arena-obstacles'
+import { ArenaObstacles } from './ArenaObstacles'
 
 /** Playable pad — keep in sync with sim DEFAULT_ARENA_SIZE. */
 const SIZE = 40
-/** Visual-only outer ground beyond the playable pad. */
-const OUTER = 110
+/** Visual-only outer ground beyond the playable pad (sim stays SIZE). */
+const OUTER = 200
 const HALF = SIZE * 0.5
 
 type Props = { arena: ArenaDef }
 
-/** Toy city plaza — asphalt, sidewalks, neon, crosswalk, vendor cart. */
+/** Toy city plaza — daytime asphalt, sidewalks, signs, crosswalk, vendor cart. */
 export function CityArena({ arena }: Props) {
   const asphalt = arena.groundColor
-  const neon = arena.accentColor
+  const accent = arena.accentColor
+  const obstacles = getArenaObstacles('city')
 
   return (
     <group>
-      {/* Outer city block / surrounding streets */}
+      {/* Outer city block / surrounding streets — sunlit concrete */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.02, 0]} receiveShadow>
         <planeGeometry args={[OUTER, OUTER]} />
-        <meshStandardMaterial color="#2a2a30" />
+        <meshStandardMaterial color="#7a7a82" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.015, 0]} receiveShadow>
         <planeGeometry args={[OUTER * 0.68, OUTER * 0.68]} />
-        <meshStandardMaterial color="#32323a" />
+        <meshStandardMaterial color="#86868e" />
       </mesh>
 
       {/* Playable plaza asphalt */}
@@ -33,47 +36,47 @@ export function CityArena({ arena }: Props) {
         <meshStandardMaterial color={asphalt} />
       </mesh>
 
-      <PlayableEdge color="#1e1e24" accent={neon} />
+      <PlayableEdge color="#4a4a52" accent={accent} />
 
-      {/* Sidewalk rim — raised curb edge via slightly thicker strips */}
+      {/* Sidewalk rim */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, SIZE * 0.5 - 1.2]} receiveShadow>
         <planeGeometry args={[SIZE, 2.4]} />
-        <meshStandardMaterial color="#6a6a72" />
+        <meshStandardMaterial color="#c4c4c8" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.04, -SIZE * 0.5 + 1.2]} receiveShadow>
         <planeGeometry args={[SIZE, 2.4]} />
-        <meshStandardMaterial color="#6a6a72" />
+        <meshStandardMaterial color="#c4c4c8" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[SIZE * 0.5 - 1.2, 0.04, 0]} receiveShadow>
         <planeGeometry args={[2.4, SIZE - 4.8]} />
-        <meshStandardMaterial color="#6a6a72" />
+        <meshStandardMaterial color="#c4c4c8" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[-SIZE * 0.5 + 1.2, 0.04, 0]} receiveShadow>
         <planeGeometry args={[2.4, SIZE - 4.8]} />
-        <meshStandardMaterial color="#6a6a72" />
+        <meshStandardMaterial color="#c4c4c8" />
       </mesh>
       {/* Curb lips */}
       <mesh position={[0, 0.08, SIZE * 0.5 - 2.45]} castShadow>
         <boxGeometry args={[SIZE - 4.8, 0.12, 0.2]} />
-        <meshStandardMaterial color="#55555c" />
+        <meshStandardMaterial color="#9a9aa2" />
       </mesh>
       <mesh position={[0, 0.08, -SIZE * 0.5 + 2.45]} castShadow>
         <boxGeometry args={[SIZE - 4.8, 0.12, 0.2]} />
-        <meshStandardMaterial color="#55555c" />
+        <meshStandardMaterial color="#9a9aa2" />
       </mesh>
       <mesh position={[SIZE * 0.5 - 2.45, 0.08, 0]} castShadow>
         <boxGeometry args={[0.2, 0.12, SIZE - 5.2]} />
-        <meshStandardMaterial color="#55555c" />
+        <meshStandardMaterial color="#9a9aa2" />
       </mesh>
       <mesh position={[-SIZE * 0.5 + 2.45, 0.08, 0]} castShadow>
         <boxGeometry args={[0.2, 0.12, SIZE - 5.2]} />
-        <meshStandardMaterial color="#55555c" />
+        <meshStandardMaterial color="#9a9aa2" />
       </mesh>
 
       {/* Lane stripe */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} receiveShadow>
         <planeGeometry args={[0.35, SIZE * 0.6]} />
-        <meshStandardMaterial color="#c9c9c0" />
+        <meshStandardMaterial color="#e8e8e0" />
       </mesh>
 
       {/* Crosswalk stripes */}
@@ -85,66 +88,68 @@ export function CityArena({ arena }: Props) {
           receiveShadow
         >
           <planeGeometry args={[5.5, 0.55]} />
-          <meshStandardMaterial color="#E8E8E0" />
+          <meshStandardMaterial color="#F5F5F0" />
         </mesh>
       ))}
 
       {/* Manhole */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[3.5, 0.035, -5]} receiveShadow>
         <circleGeometry args={[0.55, 12]} />
-        <meshStandardMaterial color="#2A2A30" />
+        <meshStandardMaterial color="#5A5A62" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[3.5, 0.038, -5]} receiveShadow>
         <ringGeometry args={[0.4, 0.55, 12]} />
-        <meshStandardMaterial color="#3A3A42" />
+        <meshStandardMaterial color="#6A6A72" />
       </mesh>
 
-      {/* Buildings with window grids (playable plaza) */}
-      <Building pos={[-18, 0, -8]} size={[4, 10, 12]} color="#4a4e58" neon={neon} neonLabel="#FF8C42" />
-      <Building pos={[18, 0, 6]} size={[4, 14, 14]} color="#3d4149" neon="#FF6B6B" neonLabel="#FF6B6B" />
-      <Building pos={[-6, 0, -18]} size={[14, 8, 3.5]} color="#52565f" neon={neon} neonLabel={neon} />
-      <Building pos={[10, 0, 18]} size={[12, 11, 3.5]} color="#454950" neon="#FFB347" neonLabel="#FFB347" />
+      {/* Daytime buildings with glass windows */}
+      <Building pos={[-18, 0, -8]} size={[4, 10, 12]} color="#9aa3b0" sign="#FF8C42" />
+      <Building pos={[18, 0, 6]} size={[4, 14, 14]} color="#8a93a0" sign="#E85D4C" />
+      <Building pos={[-6, 0, -18]} size={[14, 8, 3.5]} color="#a8b0bc" sign={accent} />
+      <Building pos={[10, 0, 18]} size={[12, 11, 3.5]} color="#929aa8" sign="#FFB347" />
 
-      {/* Billboard */}
+      {/* Billboard — printed, not neon */}
       <group position={[16, 0, -14]}>
         <mesh position={[0, 2.5, 0]} castShadow>
           <boxGeometry args={[0.25, 5, 0.25]} />
-          <meshStandardMaterial color="#2B2B30" />
+          <meshStandardMaterial color="#6B6B72" />
         </mesh>
         <mesh position={[0, 5.2, 0]} castShadow>
           <boxGeometry args={[4.5, 2.2, 0.2]} />
-          <meshStandardMaterial color="#1A1A20" />
+          <meshStandardMaterial color="#E8E8EC" />
         </mesh>
         <mesh position={[0, 5.2, 0.12]}>
           <boxGeometry args={[4.0, 1.7, 0.08]} />
-          <meshStandardMaterial color="#FF4D6D" emissive="#FF4D6D" emissiveIntensity={0.45} />
+          <meshStandardMaterial color="#FF6B5B" />
         </mesh>
         <mesh position={[0, 5.5, 0.18]}>
           <boxGeometry args={[2.5, 0.35, 0.06]} />
-          <meshStandardMaterial color="#FFE8B0" emissive="#FFE8B0" emissiveIntensity={0.3} />
+          <meshStandardMaterial color="#FFE8B0" />
         </mesh>
       </group>
 
-      {/* Traffic cones */}
-      <Cone pos={[-2, 0, 6]} />
-      <Cone pos={[2.2, 0, 6.3]} />
-      <Cone pos={[-1.5, 0, 7.2]} />
+      {/* Cones tucked to sidewalks — keep center fight lane clear */}
+      <Cone pos={[-14, 0, 8]} />
+      <Cone pos={[-13.2, 0, 9.1]} />
       <Cone pos={[14, 0, 12]} />
+      <Cone pos={[13.4, 0, -13]} />
 
-      {/* Street vendor cart */}
       <VendorCart pos={[-12, 0, 12]} rot={0.4} />
 
-      {/* Extra neon sign freestanding */}
+      {/* Freestanding shop sign — printed panel, daytime */}
       <group position={[7, 0, -15]}>
         <mesh position={[0, 1.2, 0]} castShadow>
           <boxGeometry args={[0.15, 2.4, 0.15]} />
-          <meshStandardMaterial color="#2B2B30" />
+          <meshStandardMaterial color="#7A7A82" />
         </mesh>
         <mesh position={[0, 2.6, 0]} castShadow>
           <boxGeometry args={[1.6, 0.7, 0.15]} />
-          <meshStandardMaterial color="#FF6B6B" emissive="#FF6B6B" emissiveIntensity={0.7} />
+          <meshStandardMaterial color="#E85D4C" />
         </mesh>
-        <pointLight position={[0, 2.6, 0.5]} intensity={0.4} distance={8} color="#FF6B6B" />
+        <mesh position={[0, 2.6, 0.1]}>
+          <boxGeometry args={[1.2, 0.35, 0.06]} />
+          <meshStandardMaterial color="#FFE8B0" />
+        </mesh>
       </group>
 
       <Lamp pos={[-8, 0, -8]} />
@@ -157,7 +162,10 @@ export function CityArena({ arena }: Props) {
       <TrashCan pos={[6, 0, 14]} />
 
       <Car pos={[-4, 0, 14]} rot={0.2} color="#2a9d8f" />
-      <Car pos={[12, 0, -4]} rot={-1.1} color={neon} />
+      <Car pos={[12, 0, -4]} rot={-1.1} color={accent} />
+
+      {/* Sim-synced plaza blockers */}
+      <ArenaObstacles obstacles={obstacles} />
 
       {/* ── Exterior skyline beyond playable pad ── */}
       {SKYLINE.map((b, i) => (
@@ -166,66 +174,119 @@ export function CityArena({ arena }: Props) {
           pos={b.pos}
           size={b.size}
           color={b.color}
-          neon={b.neon}
-          neonLabel={b.neonLabel}
+          sign={b.sign}
         />
       ))}
 
-      {/* Outer street lane marks extending past plaza */}
+      {/* Outer street lane marks */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, -32]} receiveShadow>
         <planeGeometry args={[0.3, 18]} />
-        <meshStandardMaterial color="#8a8a80" />
+        <meshStandardMaterial color="#d0d0c8" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 32]} receiveShadow>
         <planeGeometry args={[0.3, 18]} />
-        <meshStandardMaterial color="#8a8a80" />
+        <meshStandardMaterial color="#d0d0c8" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[-32, -0.005, 0]} receiveShadow>
         <planeGeometry args={[0.3, 18]} />
-        <meshStandardMaterial color="#8a8a80" />
+        <meshStandardMaterial color="#d0d0c8" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[32, -0.005, 0]} receiveShadow>
         <planeGeometry args={[0.3, 18]} />
-        <meshStandardMaterial color="#8a8a80" />
+        <meshStandardMaterial color="#d0d0c8" />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, -55]} receiveShadow>
+        <planeGeometry args={[0.3, 24]} />
+        <meshStandardMaterial color="#c8c8c0" />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.005, 55]} receiveShadow>
+        <planeGeometry args={[0.3, 24]} />
+        <meshStandardMaterial color="#c8c8c0" />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[-55, -0.005, 0]} receiveShadow>
+        <planeGeometry args={[0.3, 24]} />
+        <meshStandardMaterial color="#c8c8c0" />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, Math.PI / 2]} position={[55, -0.005, 0]} receiveShadow>
+        <planeGeometry args={[0.3, 24]} />
+        <meshStandardMaterial color="#c8c8c0" />
       </mesh>
 
-      {/* Distant sidewalk strips */}
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.008, -28]} receiveShadow>
-        <planeGeometry args={[OUTER * 0.55, 2]} />
-        <meshStandardMaterial color="#55555e" />
+        <planeGeometry args={[OUTER * 0.45, 2]} />
+        <meshStandardMaterial color="#b8b8c0" />
       </mesh>
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.008, 28]} receiveShadow>
-        <planeGeometry args={[OUTER * 0.55, 2]} />
-        <meshStandardMaterial color="#55555e" />
+        <planeGeometry args={[OUTER * 0.45, 2]} />
+        <meshStandardMaterial color="#b8b8c0" />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.008, -58]} receiveShadow>
+        <planeGeometry args={[OUTER * 0.55, 2.4]} />
+        <meshStandardMaterial color="#b0b0b8" />
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.008, 58]} receiveShadow>
+        <planeGeometry args={[OUTER * 0.55, 2.4]} />
+        <meshStandardMaterial color="#b0b0b8" />
       </mesh>
 
-      {/* Outer lamps & parked cars for street life */}
       <Lamp pos={[-28, 0, -22]} />
       <Lamp pos={[28, 0, -24]} />
       <Lamp pos={[-26, 0, 24]} />
       <Lamp pos={[30, 0, 20]} />
+      <Lamp pos={[-48, 0, -40]} />
+      <Lamp pos={[50, 0, -38]} />
+      <Lamp pos={[-46, 0, 42]} />
+      <Lamp pos={[52, 0, 40]} />
       <Car pos={[-28, 0, 6]} rot={1.55} color="#E85D4C" />
       <Car pos={[30, 0, -8]} rot={-0.3} color="#457B9D" />
       <Car pos={[8, 0, 30]} rot={0.1} color="#FFB347" />
+      <Car pos={[-50, 0, 18]} rot={1.4} color="#2a9d8f" />
+      <Car pos={[48, 0, -22]} rot={-0.5} color="#E85D4C" />
       <Cone pos={[-24, 0, -16]} />
       <Cone pos={[24, 0, 18]} />
+      <Cone pos={[-42, 0, 30]} />
+      <Cone pos={[44, 0, -32]} />
 
-      {/* Far block mass for horizon fill */}
+      {/* Far block mass for horizon fill — expanded outer ring */}
       <mesh position={[0, 8, -48]}>
         <boxGeometry args={[60, 16, 8]} />
-        <meshStandardMaterial color="#2e323a" />
+        <meshStandardMaterial color="#9aa3b0" />
       </mesh>
       <mesh position={[-48, 10, 0]}>
         <boxGeometry args={[8, 20, 50]} />
-        <meshStandardMaterial color="#32363e" />
+        <meshStandardMaterial color="#8e97a4" />
       </mesh>
       <mesh position={[48, 9, 4]}>
         <boxGeometry args={[8, 18, 48]} />
-        <meshStandardMaterial color="#2a2e36" />
+        <meshStandardMaterial color="#a0a8b4" />
       </mesh>
       <mesh position={[4, 7, 48]}>
         <boxGeometry args={[52, 14, 8]} />
-        <meshStandardMaterial color="#30343c" />
+        <meshStandardMaterial color="#949ca8" />
+      </mesh>
+      <mesh position={[0, 12, -78]}>
+        <boxGeometry args={[110, 24, 14]} />
+        <meshStandardMaterial color="#8a93a0" />
+      </mesh>
+      <mesh position={[-78, 14, 0]}>
+        <boxGeometry args={[14, 28, 100]} />
+        <meshStandardMaterial color="#7e8794" />
+      </mesh>
+      <mesh position={[80, 13, 4]}>
+        <boxGeometry args={[14, 26, 105]} />
+        <meshStandardMaterial color="#929aa8" />
+      </mesh>
+      <mesh position={[4, 11, 78]}>
+        <boxGeometry args={[100, 22, 14]} />
+        <meshStandardMaterial color="#9aa3b0" />
+      </mesh>
+      <mesh position={[-62, 10, -62]}>
+        <boxGeometry args={[28, 20, 24]} />
+        <meshStandardMaterial color="#8e97a4" />
+      </mesh>
+      <mesh position={[64, 11, 58]}>
+        <boxGeometry args={[26, 22, 22]} />
+        <meshStandardMaterial color="#a0a8b4" />
       </mesh>
     </group>
   )
@@ -237,21 +298,33 @@ const SKYLINE: {
   pos: [number, number, number]
   size: [number, number, number]
   color: string
-  neon: string
-  neonLabel: string
+  sign: string
 }[] = [
-  { pos: [-30, 0, -24], size: [6, 16, 8], color: '#3a3e48', neon: '#FF8C42', neonLabel: '#FF8C42' },
-  { pos: [-34, 0, -8], size: [5, 12, 10], color: '#454950', neon: '#FF6B6B', neonLabel: '#FF6B6B' },
-  { pos: [-32, 0, 12], size: [5.5, 18, 7], color: '#3d4149', neon: '#FFB347', neonLabel: '#FFB347' },
-  { pos: [-28, 0, 28], size: [7, 11, 6], color: '#4a4e58', neon: '#FF4D6D', neonLabel: '#FF4D6D' },
-  { pos: [-10, 0, 32], size: [10, 14, 5], color: '#52565f', neon: '#FF8C42', neonLabel: '#FF8C42' },
-  { pos: [10, 0, 34], size: [8, 17, 5], color: '#3a3e48', neon: '#FF6B6B', neonLabel: '#FF6B6B' },
-  { pos: [28, 0, 28], size: [6, 13, 7], color: '#454950', neon: '#FFB347', neonLabel: '#FFB347' },
-  { pos: [34, 0, 10], size: [5, 20, 9], color: '#2e323a', neon: '#FF4D6D', neonLabel: '#FF4D6D' },
-  { pos: [32, 0, -10], size: [5.5, 15, 8], color: '#3d4149', neon: '#FF8C42', neonLabel: '#FF8C42' },
-  { pos: [28, 0, -28], size: [7, 12, 6], color: '#4a4e58', neon: '#FF6B6B', neonLabel: '#FF6B6B' },
-  { pos: [8, 0, -34], size: [12, 16, 5], color: '#32363e', neon: '#FFB347', neonLabel: '#FFB347' },
-  { pos: [-12, 0, -32], size: [9, 13, 5], color: '#3a3e48', neon: '#FF4D6D', neonLabel: '#FF4D6D' },
+  { pos: [-30, 0, -24], size: [6, 16, 8], color: '#9aa3b0', sign: '#FF8C42' },
+  { pos: [-34, 0, -8], size: [5, 12, 10], color: '#8a93a0', sign: '#E85D4C' },
+  { pos: [-32, 0, 12], size: [5.5, 18, 7], color: '#a8b0bc', sign: '#FFB347' },
+  { pos: [-28, 0, 28], size: [7, 11, 6], color: '#929aa8', sign: '#FF4D6D' },
+  { pos: [-10, 0, 32], size: [10, 14, 5], color: '#9aa3b0', sign: '#FF8C42' },
+  { pos: [10, 0, 34], size: [8, 17, 5], color: '#8a93a0', sign: '#E85D4C' },
+  { pos: [28, 0, 28], size: [6, 13, 7], color: '#a8b0bc', sign: '#FFB347' },
+  { pos: [34, 0, 10], size: [5, 20, 9], color: '#7e8794', sign: '#FF4D6D' },
+  { pos: [32, 0, -10], size: [5.5, 15, 8], color: '#929aa8', sign: '#FF8C42' },
+  { pos: [28, 0, -28], size: [7, 12, 6], color: '#9aa3b0', sign: '#E85D4C' },
+  { pos: [8, 0, -34], size: [12, 16, 5], color: '#8a93a0', sign: '#FFB347' },
+  { pos: [-12, 0, -32], size: [9, 13, 5], color: '#a8b0bc', sign: '#FF4D6D' },
+  // Far skyline ring
+  { pos: [-50, 0, -40], size: [8, 22, 10], color: '#8a93a0', sign: '#FF8C42' },
+  { pos: [-55, 0, -5], size: [7, 18, 12], color: '#9aa3b0', sign: '#E85D4C' },
+  { pos: [-52, 0, 30], size: [8, 24, 9], color: '#7e8794', sign: '#FFB347' },
+  { pos: [-25, 0, 52], size: [12, 16, 7], color: '#a8b0bc', sign: '#FF4D6D' },
+  { pos: [15, 0, 55], size: [10, 20, 7], color: '#929aa8', sign: '#FF8C42' },
+  { pos: [48, 0, 42], size: [8, 19, 10], color: '#8a93a0', sign: '#E85D4C' },
+  { pos: [55, 0, 8], size: [7, 26, 11], color: '#7e8794', sign: '#FFB347' },
+  { pos: [52, 0, -28], size: [8, 17, 9], color: '#9aa3b0', sign: '#FF4D6D' },
+  { pos: [20, 0, -55], size: [14, 21, 7], color: '#a8b0bc', sign: '#FF8C42' },
+  { pos: [-18, 0, -54], size: [11, 15, 7], color: '#929aa8', sign: '#E85D4C' },
+  { pos: [-60, 0, 15], size: [6, 23, 10], color: '#8a93a0', sign: '#FFB347' },
+  { pos: [60, 0, -15], size: [6, 25, 10], color: '#7e8794', sign: '#FF4D6D' },
 ]
 
 function PlayableEdge({ color, accent }: { color: string; accent: string }) {
@@ -275,7 +348,6 @@ function PlayableEdge({ color, accent }: { color: string; accent: string }) {
         <planeGeometry args={[t, SIZE]} />
         <meshStandardMaterial color={color} />
       </mesh>
-      {/* Neon corner studs */}
       {(
         [
           [HALF, -HALF],
@@ -286,7 +358,7 @@ function PlayableEdge({ color, accent }: { color: string; accent: string }) {
       ).map(([x, z], i) => (
         <mesh key={i} position={[x, 0.2, z]}>
           <boxGeometry args={[0.25, 0.4, 0.25]} />
-          <meshStandardMaterial color={accent} emissive={accent} emissiveIntensity={0.5} />
+          <meshStandardMaterial color={accent} />
         </mesh>
       ))}
     </group>
@@ -297,17 +369,14 @@ function Building({
   pos,
   size,
   color,
-  neon,
-  neonLabel,
+  sign,
 }: {
   pos: [number, number, number]
   size: [number, number, number]
   color: string
-  neon: string
-  neonLabel: string
+  sign: string
 }) {
   const [sx, sy, sz] = size
-  // Window grid on the larger face — keep sparse (few boxes)
   const faceZ = sz * 0.51
   const cols = Math.min(4, Math.max(2, Math.floor(sx / 2.2)))
   const rows = Math.min(5, Math.max(2, Math.floor(sy / 2.2)))
@@ -330,21 +399,20 @@ function Building({
         <mesh key={i} position={[wx, wy, faceZ]}>
           <boxGeometry args={[0.55, 0.7, 0.08]} />
           <meshStandardMaterial
-            color="#1a1e28"
-            emissive={i % 3 === 0 ? '#FFB070' : '#0a0c12'}
-            emissiveIntensity={i % 3 === 0 ? 0.35 : 0}
+            color={i % 2 === 0 ? '#A8D4F0' : '#8EC4E8'}
+            metalness={0.35}
+            roughness={0.25}
           />
         </mesh>
       ))}
-      {/* Neon sign strip */}
+      {/* Painted shop sign — no glow */}
       <mesh position={[0, sy * 0.65, faceZ + 0.02]} castShadow>
         <boxGeometry args={[sx * 0.55, 0.45, 0.12]} />
-        <meshStandardMaterial color={neonLabel} emissive={neonLabel} emissiveIntensity={0.65} />
+        <meshStandardMaterial color={sign} />
       </mesh>
-      {/* Secondary accent strip */}
       <mesh position={[0, sy * 0.2, faceZ + 0.02]}>
         <boxGeometry args={[sx * 0.35, 0.2, 0.08]} />
-        <meshStandardMaterial color={neon} emissive={neon} emissiveIntensity={0.4} />
+        <meshStandardMaterial color="#FFE8B0" />
       </mesh>
     </group>
   )
@@ -380,16 +448,14 @@ function VendorCart({ pos, rot }: { pos: [number, number, number]; rot: number }
         <boxGeometry args={[1.7, 0.15, 1.0]} />
         <meshStandardMaterial color="#C44A3C" />
       </mesh>
-      {/* Awning */}
       <mesh position={[0, 1.55, 0]} castShadow>
         <boxGeometry args={[1.9, 0.12, 1.2]} />
-        <meshStandardMaterial color="#FFB347" emissive="#FFB347" emissiveIntensity={0.25} />
+        <meshStandardMaterial color="#FFB347" />
       </mesh>
       <mesh position={[0, 1.4, 0]}>
         <boxGeometry args={[1.5, 0.35, 0.08]} />
-        <meshStandardMaterial color="#FFE8B0" emissive="#FFE8B0" emissiveIntensity={0.2} />
+        <meshStandardMaterial color="#FFE8B0" />
       </mesh>
-      {/* Wheels */}
       <mesh position={[-0.55, 0.2, 0.5]} castShadow>
         <boxGeometry args={[0.25, 0.4, 0.15]} />
         <meshStandardMaterial color="#1a1a1e" />
@@ -406,7 +472,6 @@ function VendorCart({ pos, rot }: { pos: [number, number, number]; rot: number }
         <boxGeometry args={[0.25, 0.4, 0.15]} />
         <meshStandardMaterial color="#1a1a1e" />
       </mesh>
-      <pointLight position={[0, 1.6, 0.6]} intensity={0.35} distance={6} color="#FFB347" />
     </group>
   )
 }
@@ -416,13 +481,17 @@ function Lamp({ pos }: { pos: [number, number, number] }) {
     <group position={pos}>
       <mesh position={[0, 1.5, 0]} castShadow>
         <boxGeometry args={[0.12, 3, 0.12]} />
-        <meshStandardMaterial color="#2b2b30" />
+        <meshStandardMaterial color="#7A7A82" />
       </mesh>
       <mesh position={[0, 3.15, 0]} castShadow>
         <boxGeometry args={[0.45, 0.25, 0.45]} />
-        <meshStandardMaterial color="#f4e8c1" emissive="#f4e8c1" emissiveIntensity={0.5} />
+        <meshStandardMaterial color="#F2EDE0" />
       </mesh>
-      <pointLight position={[0, 3, 0]} intensity={0.55} distance={10} color="#ffe8b0" />
+      {/* Daytime fixture only — no point light / neon */}
+      <mesh position={[0, 3.0, 0]}>
+        <boxGeometry args={[0.32, 0.12, 0.32]} />
+        <meshStandardMaterial color="#D8D0C0" />
+      </mesh>
     </group>
   )
 }
@@ -431,7 +500,7 @@ function TrashCan({ pos }: { pos: [number, number, number] }) {
   return (
     <mesh position={[pos[0], 0.4, pos[2]]} castShadow>
       <boxGeometry args={[0.45, 0.8, 0.45]} />
-      <meshStandardMaterial color="#3a3a3a" />
+      <meshStandardMaterial color="#5a5a5a" />
     </mesh>
   )
 }
@@ -453,7 +522,7 @@ function Car({
       </mesh>
       <mesh position={[0, 0.7, 0]} castShadow>
         <boxGeometry args={[1.1, 0.35, 0.85]} />
-        <meshStandardMaterial color="#1a1a1e" />
+        <meshStandardMaterial color="#A8D4F0" metalness={0.3} roughness={0.3} />
       </mesh>
       <mesh position={[-0.55, 0.15, 0.5]} castShadow>
         <boxGeometry args={[0.28, 0.28, 0.18]} />

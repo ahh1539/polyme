@@ -8,11 +8,33 @@ import {
   getScenario,
   isCustomScenario,
   type CustomEnemyPick,
+  type ScenarioDef,
 } from '@/lib/scenarios'
+import { estimateCombatOdds } from '@/lib/sim/balance'
 import type { BattleOptions, CombatAttrs, EnemyWave } from '@/lib/sim/types'
 
 function enemyName(template: string): string {
   return template.replace(/\s*#\{n\}\s*/g, '').trim() || 'Enemy'
+}
+
+/** Keep clone counts safe for both preset and custom scenarios. */
+export function clampCloneCount(
+  cloneCount: number,
+  scenario: Pick<ScenarioDef, 'cloneCountMin' | 'cloneCountMax' | 'defaultPlayerCount'>,
+): number {
+  let normalized = scenario.defaultPlayerCount
+  if (cloneCount === Number.POSITIVE_INFINITY) {
+    normalized = scenario.cloneCountMax
+  } else if (cloneCount === Number.NEGATIVE_INFINITY) {
+    normalized = scenario.cloneCountMin
+  } else if (Number.isFinite(cloneCount)) {
+    normalized = Math.floor(cloneCount)
+  }
+
+  return Math.min(
+    scenario.cloneCountMax,
+    Math.max(scenario.cloneCountMin, normalized),
+  )
 }
 
 /** Build BattleOptions from store + avatar for runBattle / createLiveBattle. */
@@ -45,39 +67,23 @@ export function buildBattleOptions(args: {
 
   const resolved = resolveAdvanced(args.avatar)
   const wildlifeFear = resolved.fearOfAnimals / 100
+  const playerCount = clampCloneCount(args.cloneCount, scenario)
 
   return {
     seed: args.seed,
     playerAttrs,
-    playerCount: args.cloneCount,
+    playerCount,
     enemies,
     arenaId: args.arenaId,
     wildlifeFear,
   }
 }
 
-/** Soft logistic win probability (~0.02–0.98), mirrors sim precomputeOdds. */
+/** HP-aware soft logistic odds shared with the simulator. */
 export function estimateOdds(
   playerAttrs: CombatAttrs,
   playerCount: number,
   enemies: EnemyWave[],
 ): number {
-  const teamPower = (attrs: CombatAttrs) =>
-    attrs.power * 1.4 +
-    attrs.speed * 0.7 +
-    attrs.stamina * 0.8 +
-    attrs.grit * 0.9 +
-    attrs.crit * 0.6 +
-    attrs.chaos * 0.25
-
-  const playerTotal = teamPower(playerAttrs) * Math.max(1, playerCount)
-  let enemyTotal = 0
-  for (const wave of enemies) {
-    enemyTotal += teamPower(wave.attrs) * Math.max(0, wave.count)
-  }
-  if (playerTotal + enemyTotal <= 0) return 0.5
-  const ratio = playerTotal / (playerTotal + enemyTotal)
-  const centered = (ratio - 0.5) * 4
-  const odds = 1 / (1 + Math.exp(-centered))
-  return Math.max(0.02, Math.min(0.98, odds))
+  return estimateCombatOdds(playerAttrs, playerCount, enemies)
 }

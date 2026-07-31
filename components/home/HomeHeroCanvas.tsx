@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { ContactShadows, Environment } from '@react-three/drei';
 import type { Group } from 'three';
@@ -9,106 +9,153 @@ import {
   VoxelEnemyMesh,
   VoxelMiniFig,
 } from '@/components/avatar/VoxelMiniFig';
+import { useSavedCharactersStore } from '@/lib/store/saved-characters-store';
 
 type ShowcaseFig = {
+  id: string;
   quick: QuickStats;
   position: [number, number, number];
   scale: number;
   yaw: number;
 };
 
-const SHOWCASE_FIGS: ShowcaseFig[] = [
+const MAX_HERO_FIGS = 12;
+
+const SHOWCASE_QUICK: QuickStats[] = [
   {
-    quick: {
-      heightCm: 178,
-      build: 'stocky',
-      age: 26,
-      bodyType: 'tank',
-      fitness: 'beast',
-      traits: ['stubborn'],
-      skinTone: '#c68642',
-      hairStyle: 'mohawk',
-      hairColor: '#1a1a1a',
-      outfitColor: '#ef476f',
-      name: 'You',
-    },
-    position: [-0.55, 0, 0.85],
-    scale: 1.05,
-    yaw: 0.35,
+    heightCm: 178,
+    build: 'stocky',
+    age: 26,
+    bodyType: 'tank',
+    fitness: 'beast',
+    traits: ['stubborn'],
+    skinTone: '#c68642',
+    hairStyle: 'mohawk',
+    hairColor: '#1a1a1a',
+    outfitColor: '#ef476f',
+    name: 'You',
   },
   {
-    quick: {
-      heightCm: 165,
-      build: 'slim',
-      age: 22,
-      bodyType: 'lanky',
-      fitness: 'active',
-      traits: ['caffeinated'],
-      skinTone: '#e8c4a2',
-      hairStyle: 'ponytail',
-      hairColor: '#6b4423',
-      outfitColor: '#118ab2',
-      name: 'You',
-    },
-    position: [0.7, 0, 0.55],
-    scale: 0.92,
-    yaw: -0.2,
+    heightCm: 165,
+    build: 'slim',
+    age: 22,
+    bodyType: 'lanky',
+    fitness: 'active',
+    traits: ['caffeinated'],
+    skinTone: '#e8c4a2',
+    hairStyle: 'ponytail',
+    hairColor: '#6b4423',
+    outfitColor: '#118ab2',
+    name: 'You',
   },
   {
-    quick: {
-      heightCm: 190,
-      build: 'average',
-      age: 34,
-      bodyType: 'brick',
-      fitness: 'casual',
-      traits: ['dadJokeEnergy'],
-      skinTone: '#8d5524',
-      hairStyle: 'afro',
-      hairColor: '#1a1a1a',
-      outfitColor: '#ffd166',
-      name: 'You',
-    },
-    position: [-1.35, 0, -0.15],
-    scale: 0.88,
-    yaw: 0.55,
+    heightCm: 190,
+    build: 'average',
+    age: 34,
+    bodyType: 'brick',
+    fitness: 'casual',
+    traits: ['dadJokeEnergy'],
+    skinTone: '#8d5524',
+    hairStyle: 'afro',
+    hairColor: '#1a1a1a',
+    outfitColor: '#ffd166',
+    name: 'You',
   },
   {
-    quick: {
-      heightCm: 155,
-      build: 'slim',
-      age: 19,
-      bodyType: 'bean',
-      fitness: 'couch',
-      traits: ['afraidOfBirds'],
-      skinTone: '#f6e0c8',
-      hairStyle: 'messy',
-      hairColor: '#e85d04',
-      outfitColor: '#06d6a0',
-      name: 'You',
-    },
-    position: [1.35, 0, -0.35],
-    scale: 0.82,
-    yaw: -0.45,
+    heightCm: 155,
+    build: 'slim',
+    age: 19,
+    bodyType: 'bean',
+    fitness: 'couch',
+    traits: ['afraidOfBirds'],
+    skinTone: '#f6e0c8',
+    hairStyle: 'messy',
+    hairColor: '#e85d04',
+    outfitColor: '#06d6a0',
+    name: 'You',
   },
   {
-    quick: {
-      heightCm: 172,
-      build: 'stocky',
-      age: 41,
-      bodyType: 'brick',
-      fitness: 'active',
-      traits: ['clumsy'],
-      skinTone: '#5c3a21',
-      hairStyle: 'bald',
-      hairColor: '#3b2f2f',
-      outfitColor: '#9b5de5',
-      name: 'You',
-    },
-    position: [0.05, 0, -0.95],
-    scale: 0.78,
-    yaw: 0.1,
+    heightCm: 172,
+    build: 'stocky',
+    age: 41,
+    bodyType: 'brick',
+    fitness: 'active',
+    traits: ['clumsy'],
+    skinTone: '#5c3a21',
+    hairStyle: 'bald',
+    hairColor: '#3b2f2f',
+    outfitColor: '#9b5de5',
+    name: 'You',
   },
 ];
+
+/** Arc / staggered-row formation that scales from 1–N figures. */
+function layoutFormation(
+  count: number,
+): Array<{ position: [number, number, number]; scale: number; yaw: number }> {
+  if (count <= 0) return [];
+
+  if (count === 1) {
+    return [{ position: [0.05, 0, 0.55], scale: 1.12, yaw: 0.28 }];
+  }
+
+  if (count === 2) {
+    return [
+      { position: [-0.45, 0, 0.55], scale: 1.05, yaw: 0.4 },
+      { position: [0.55, 0, 0.35], scale: 1.0, yaw: -0.15 },
+    ];
+  }
+
+  // Prefer a shallow front arc; spill into a back row past ~6
+  const frontCount = count <= 6 ? count : Math.ceil(count * 0.55);
+  const backCount = count - frontCount;
+  const slots: Array<{
+    position: [number, number, number];
+    scale: number;
+    yaw: number;
+  }> = [];
+
+  const placeArc = (
+    n: number,
+    z: number,
+    radius: number,
+    scaleBase: number,
+    yawBias: number,
+  ) => {
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 0.5 : i / (n - 1);
+      // Arc opens toward +X (goose) so figures feel ready to clash
+      const angle = -0.85 + t * 1.7;
+      const x = Math.sin(angle) * radius;
+      const depth = z - Math.cos(angle) * (radius * 0.22);
+      const scale = scaleBase - Math.abs(t - 0.5) * 0.12 - (z < 0 ? 0.08 : 0);
+      const yaw = yawBias + (0.5 - t) * 0.55;
+      slots.push({
+        position: [x, 0, depth],
+        scale: Math.max(0.72, scale),
+        yaw,
+      });
+    }
+  };
+
+  placeArc(frontCount, 0.55, 1.55 + frontCount * 0.06, 1.02, 0.2);
+  if (backCount > 0) {
+    placeArc(backCount, -0.55, 1.85 + backCount * 0.05, 0.88, 0.12);
+  }
+
+  return slots;
+}
+
+function buildShowcaseFigs(): ShowcaseFig[] {
+  const layout = layoutFormation(SHOWCASE_QUICK.length);
+  return SHOWCASE_QUICK.map((quick, i) => ({
+    id: `showcase-${i}`,
+    quick,
+    ...layout[i]!,
+  }));
+}
+
+const SHOWCASE_FIGS = buildShowcaseFigs();
 
 function ShowcaseFigMesh({ fig }: { fig: ShowcaseFig }) {
   const mesh = useMemo(() => avatarToMeshParams(fig.quick), [fig.quick]);
@@ -119,7 +166,38 @@ function ShowcaseFigMesh({ fig }: { fig: ShowcaseFig }) {
   );
 }
 
-function ClashStage() {
+function useHeroArmyFigs(): ShowcaseFig[] {
+  const savedCharacters = useSavedCharactersStore((s) => s.savedCharacters);
+  const [hydrated, setHydrated] = useState(() =>
+    useSavedCharactersStore.persist.hasHydrated(),
+  );
+
+  useEffect(() => {
+    return useSavedCharactersStore.persist.onFinishHydration(() => {
+      setHydrated(true);
+    });
+  }, []);
+
+  return useMemo(() => {
+    // Keep showcase until persist rehydrates to avoid empty→saved flash
+    if (!hydrated || savedCharacters.length === 0) {
+      return SHOWCASE_FIGS;
+    }
+
+    const capped = savedCharacters.slice(0, MAX_HERO_FIGS);
+    const layout = layoutFormation(capped.length);
+    return capped.map((char, i) => ({
+      id: char.id,
+      quick: {
+        ...char.config.quick,
+        name: char.name || char.config.quick.name,
+      },
+      ...layout[i]!,
+    }));
+  }, [hydrated, savedCharacters]);
+}
+
+function ClashStage({ figs }: { figs: ShowcaseFig[] }) {
   const army = useRef<Group>(null);
   const goose = useRef<Group>(null);
   const gorilla = useRef<Group>(null);
@@ -180,8 +258,8 @@ function ClashStage() {
       </mesh>
 
       <group ref={army} position={[0, 0, 0]}>
-        {SHOWCASE_FIGS.map((fig, i) => (
-          <ShowcaseFigMesh key={i} fig={fig} />
+        {figs.map((fig) => (
+          <ShowcaseFigMesh key={fig.id} fig={fig} />
         ))}
       </group>
 
@@ -204,17 +282,37 @@ function ClashStage() {
   );
 }
 
-function CameraDrift() {
+/** Slow cinematic truck / boom / dolly with drifting look-at across the army. */
+function CinematicCamera() {
   const t = useRef(0);
+
   useFrame((state, dt) => {
     t.current += dt;
     const cam = state.camera;
-    const orbit = t.current * 0.18;
-    cam.position.x = 3.9 + Math.sin(orbit) * 0.55;
-    cam.position.y = 2.05 + Math.sin(orbit * 0.7) * 0.12;
-    cam.position.z = 4.5 + Math.cos(orbit) * 0.35;
-    cam.lookAt(1.1, 0.55, 0);
+
+    // ~30s full cycle — premium, not dizzy
+    const cycle = t.current * ((Math.PI * 2) / 30);
+
+    // Truck (lateral), dolly (depth), boom (height) — compound for filmic sweep
+    const truck = Math.sin(cycle);
+    const dolly = Math.cos(cycle * 0.5);
+    const boom =
+      Math.sin(cycle * 0.35) * 0.55 + Math.sin(cycle * 0.85 + 0.4) * 0.2;
+
+    // Ease the extremes slightly so turnarounds feel softer
+    const truckEased = truck * (0.85 + 0.15 * Math.cos(cycle));
+
+    cam.position.x = 3.55 + truckEased * 1.45;
+    cam.position.y = 2.0 + boom * 0.32;
+    cam.position.z = 4.4 + dolly * 1.05;
+
+    // Look-at drifts along the formation; biased right so left copy stays clear
+    const lookX = 1.2 + Math.sin(cycle * 0.5) * 0.55;
+    const lookY = 0.52 + Math.sin(cycle * 0.4 + 0.6) * 0.12;
+    const lookZ = -0.05 + Math.cos(cycle * 0.5) * 0.45;
+    cam.lookAt(lookX, lookY, lookZ);
   });
+
   return null;
 }
 
@@ -228,6 +326,8 @@ function HeroFallback() {
 }
 
 export function HomeHeroCanvas() {
+  const figs = useHeroArmyFigs();
+
   return (
     <div className="relative h-full w-full overflow-hidden">
       <Suspense fallback={<HeroFallback />}>
@@ -239,8 +339,8 @@ export function HomeHeroCanvas() {
           className="h-full w-full touch-none"
           style={{ background: 'transparent' }}
         >
-          <CameraDrift />
-          <ClashStage />
+          <CinematicCamera />
+          <ClashStage figs={figs} />
         </Canvas>
       </Suspense>
       {/* Soft vignette so text stays readable on the left */}

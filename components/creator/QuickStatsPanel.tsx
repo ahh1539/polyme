@@ -1,6 +1,14 @@
 'use client';
 
-import type { BodyType, Build, Fitness, HairStyle, Trait } from '@/lib/avatar';
+import type {
+  AvatarConfig,
+  BodyType,
+  Build,
+  Fitness,
+  HairStyle,
+  QuickStats,
+  Trait,
+} from '@/lib/avatar';
 import { useAvatarStore } from '@/lib/store/avatar-store';
 
 const SKIN_TONES = [
@@ -126,21 +134,43 @@ function SwatchRow({
   );
 }
 
-export function QuickStatsPanel() {
-  const quick = useAvatarStore((s) => s.config.quick);
+export function QuickStatsPanel({
+  config,
+  onConfigChange,
+}: {
+  config?: AvatarConfig;
+  onConfigChange?: (config: AvatarConfig) => void;
+} = {}) {
+  const storedQuick = useAvatarStore((s) => s.config.quick);
   const setQuick = useAvatarStore((s) => s.setQuick);
+  const quick = config?.quick ?? storedQuick;
+
+  const updateQuick = (partial: Partial<QuickStats>) => {
+    if (config && onConfigChange) {
+      const traits =
+        partial.traits !== undefined
+          ? [...new Set(partial.traits)].slice(0, 2)
+          : quick.traits;
+      onConfigChange({
+        ...config,
+        quick: { ...quick, ...partial, traits },
+      });
+      return;
+    }
+    setQuick(partial);
+  };
 
   const toggleTrait = (trait: Trait) => {
     const has = quick.traits.includes(trait);
     if (has) {
-      setQuick({ traits: quick.traits.filter((t) => t !== trait) });
+      updateQuick({ traits: quick.traits.filter((t) => t !== trait) });
       return;
     }
     if (quick.traits.length >= 2) {
-      setQuick({ traits: [quick.traits[1]!, trait] });
+      updateQuick({ traits: [quick.traits[1]!, trait] });
       return;
     }
-    setQuick({ traits: [...quick.traits, trait] });
+    updateQuick({ traits: [...quick.traits, trait] });
   };
 
   return (
@@ -152,7 +182,7 @@ export function QuickStatsPanel() {
           value={quick.name ?? ''}
           maxLength={24}
           placeholder="PolyMe"
-          onChange={(e) => setQuick({ name: e.target.value || undefined })}
+          onChange={(e) => updateQuick({ name: e.target.value || undefined })}
           className="w-full rounded-xl border-[3px] border-[var(--poly-ink)] bg-white px-3 py-2.5 text-sm font-semibold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] outline-none focus:border-[var(--poly-coral)]"
         />
       </div>
@@ -165,7 +195,7 @@ export function QuickStatsPanel() {
             min={140}
             max={210}
             value={quick.heightCm}
-            onChange={(e) => setQuick({ heightCm: Number(e.target.value) })}
+            onChange={(e) => updateQuick({ heightCm: Number(e.target.value) })}
             className="poly-slider w-full"
           />
         </div>
@@ -176,7 +206,7 @@ export function QuickStatsPanel() {
             min={5}
             max={100}
             value={quick.age}
-            onChange={(e) => setQuick({ age: Number(e.target.value) })}
+            onChange={(e) => updateQuick({ age: Number(e.target.value) })}
             className="poly-slider w-full"
           />
         </div>
@@ -187,25 +217,25 @@ export function QuickStatsPanel() {
           label="Build"
           value={quick.build}
           options={BUILDS}
-          onChange={(build) => setQuick({ build })}
+          onChange={(build) => updateQuick({ build })}
         />
         <SelectField
           label="Body type"
           value={quick.bodyType}
           options={BODY_TYPES}
-          onChange={(bodyType) => setQuick({ bodyType })}
+          onChange={(bodyType) => updateQuick({ bodyType })}
         />
         <SelectField
           label="Fitness"
           value={quick.fitness}
           options={FITNESS}
-          onChange={(fitness) => setQuick({ fitness })}
+          onChange={(fitness) => updateQuick({ fitness })}
         />
         <SelectField
           label="Hair"
           value={quick.hairStyle}
           options={HAIR_STYLES}
-          onChange={(hairStyle) => setQuick({ hairStyle })}
+          onChange={(hairStyle) => updateQuick({ hairStyle })}
         />
       </div>
 
@@ -213,19 +243,19 @@ export function QuickStatsPanel() {
         label="Skin"
         colors={SKIN_TONES}
         value={quick.skinTone}
-        onChange={(skinTone) => setQuick({ skinTone })}
+        onChange={(skinTone) => updateQuick({ skinTone })}
       />
       <SwatchRow
         label="Hair color"
         colors={HAIR_COLORS}
         value={quick.hairColor}
-        onChange={(hairColor) => setQuick({ hairColor })}
+        onChange={(hairColor) => updateQuick({ hairColor })}
       />
       <SwatchRow
         label="Outfit"
         colors={OUTFIT_COLORS}
         value={quick.outfitColor}
-        onChange={(outfitColor) => setQuick({ outfitColor })}
+        onChange={(outfitColor) => updateQuick({ outfitColor })}
       />
 
       <div>

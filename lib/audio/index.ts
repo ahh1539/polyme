@@ -15,3 +15,4 @@ export {
   playAmbienceStub,
 } from './procedural'
 export type { SfxName } from './procedural'
+export { SfxPlaybackGate } from './sfx-gate'
