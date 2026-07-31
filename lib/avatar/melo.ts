@@ -82,13 +82,26 @@ export function resolveAdvanced(config: AvatarConfig): AdvancedStats {
   return { ...derived, ...config.advanced };
 }
 
+function ageDeclineFactor(age: number): number {
+  // Stay near peak through the mid-30s, then make the decline increasingly
+  // noticeable without introducing another set of hard age buckets.
+  const normalized = clamp((age - 35) / 65, 0, 1);
+  return normalized ** 1.5;
+}
+
 function ageFlavor(age: number): Partial<CombatAttrs> {
   // Jokey capability shifts — never shaming. Soft and small.
   if (age < 14) return { speed: 6, chaos: 12, grit: -6, power: -8 };
   if (age < 22) return { speed: 6, chaos: 6, crit: 4 };
-  if (age < 40) return { grit: 2, stamina: 2 };
-  if (age < 60) return { grit: 8, power: 2, speed: -4, chaos: -4 };
-  return { grit: 12, chaos: 4, speed: -8, stamina: -4 };
+
+  const decline = ageDeclineFactor(age);
+  return {
+    power: -8 * decline,
+    speed: -14 * decline,
+    stamina: 2 - 12 * decline,
+    grit: 2 - 3 * decline,
+    crit: -12 * decline,
+  };
 }
 
 function applyTraitMods(attrs: CombatAttrs, traits: Trait[]): CombatAttrs {

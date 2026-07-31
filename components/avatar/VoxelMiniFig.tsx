@@ -4,7 +4,7 @@ import { useRef, type MutableRefObject } from 'react';
 import { useFrame } from '@react-three/fiber';
 import type { Group, Mesh, MeshStandardMaterial } from 'three';
 import { avatarToMeshParams } from '@/lib/avatar';
-import type { HairStyle, MeshParams, QuickStats } from '@/lib/avatar';
+import type { BodyType, HairStyle, MeshParams, QuickStats } from '@/lib/avatar';
 
 /** Minecraft-style red overlay — drives emissive on every body part. */
 function applyHurtFlash(
@@ -118,6 +118,8 @@ type FromColors = SharedProps & {
 export type VoxelMiniFigProps = FromQuick | FromColors;
 
 const DEFAULT_MESH: MeshParams = {
+  bodyType: 'brick',
+  build: 'average',
   legsY: 1,
   torsoY: 1,
   torsoXZ: 1,
@@ -125,6 +127,46 @@ const DEFAULT_MESH: MeshParams = {
   headScale: 1,
   postureLean: 0,
   idleBobAmp: 0.04,
+};
+
+const BODY_PROFILES: Record<
+  BodyType,
+  {
+    shoulder: number;
+    waist: number;
+    hip: number;
+    legSpacing: number;
+    upperTorso: number;
+  }
+> = {
+  bean: {
+    shoulder: 1.02,
+    waist: 1.1,
+    hip: 1.08,
+    legSpacing: 0.29,
+    upperTorso: 0.56,
+  },
+  brick: {
+    shoulder: 1.04,
+    waist: 1,
+    hip: 1.02,
+    legSpacing: 0.28,
+    upperTorso: 0.55,
+  },
+  lanky: {
+    shoulder: 1.03,
+    waist: 0.84,
+    hip: 0.88,
+    legSpacing: 0.25,
+    upperTorso: 0.6,
+  },
+  tank: {
+    shoulder: 1.18,
+    waist: 1.04,
+    hip: 1.12,
+    legSpacing: 0.34,
+    upperTorso: 0.58,
+  },
 };
 
 function shade(hex: string, amount: number): string {
@@ -277,6 +319,8 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
 
   const outfit = colors.teamTint ?? colors.outfit;
   const pants = shade(outfit, -40);
+  const shoe = shade(pants, -24);
+  const bodyProfile = BODY_PROFILES[mesh.bodyType ?? 'brick'];
 
   const legH = 0.38 * mesh.legsY;
   const torsoH = 0.42 * mesh.torsoY;
@@ -284,64 +328,110 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
   const torsoD = 0.22 * Math.min(1.15, mesh.torsoXZ);
   const limb = 0.12 * mesh.limbThickness;
   const headS = 0.28 * mesh.headScale;
-  const headY = legH + torsoH + headS * 0.55;
-  const armY = legH + torsoH * 0.55;
+  const lowerTorsoH = torsoH * (1 - bodyProfile.upperTorso);
+  const upperTorsoH = torsoH - lowerTorsoH;
+  const shoulderW = torsoW * bodyProfile.shoulder;
+  const waistW = torsoW * bodyProfile.waist;
+  const hipW = torsoW * bodyProfile.hip;
+  const legX = Math.max(limb * bodyProfile.legSpacing, hipW * 0.28);
+  const torsoTop = legH + torsoH;
+  const headY = torsoTop + headS * 0.53;
+  const armY = torsoTop - upperTorsoH * 0.28;
+  const sleeveH = Math.max(0.1, upperTorsoH * 0.38);
+  const forearmH = Math.max(0.12, torsoH * 0.34);
+  const handH = Math.max(0.07, torsoH * 0.18);
+  const armX = shoulderW * 0.5 + limb * 0.48;
+  const handY = -sleeveH - forearmH - handH * 0.5;
+  const shoeH = Math.min(0.1, legH * 0.2);
 
   return (
     <group scale={scale}>
       <group ref={root}>
         <group ref={body}>
           {/* Legs */}
-          <group ref={leftLeg} position={[-0.1, 0, 0]}>
+          <group ref={leftLeg} position={[-legX, 0, 0]}>
             <mesh position={[0, legH * 0.5, 0]} castShadow={castShadow}>
               <boxGeometry args={[limb * 1.05, legH, limb * 1.1]} />
               <meshStandardMaterial color={pants} roughness={0.55} />
             </mesh>
-            <mesh position={[0, 0.05, 0.04]} castShadow={castShadow}>
-              <boxGeometry args={[limb * 1.15, 0.08, limb * 1.4]} />
-              <meshStandardMaterial color={shade(pants, -20)} />
+            <mesh position={[0, shoeH * 0.5, 0.055]} castShadow={castShadow}>
+              <boxGeometry args={[limb * 1.22, shoeH, limb * 1.55]} />
+              <meshStandardMaterial color={shoe} roughness={0.72} />
             </mesh>
           </group>
-          <group ref={rightLeg} position={[0.1, 0, 0]}>
+          <group ref={rightLeg} position={[legX, 0, 0]}>
             <mesh position={[0, legH * 0.5, 0]} castShadow={castShadow}>
               <boxGeometry args={[limb * 1.05, legH, limb * 1.1]} />
               <meshStandardMaterial color={pants} roughness={0.55} />
             </mesh>
-            <mesh position={[0, 0.05, 0.04]} castShadow={castShadow}>
-              <boxGeometry args={[limb * 1.15, 0.08, limb * 1.4]} />
-              <meshStandardMaterial color={shade(pants, -20)} />
+            <mesh position={[0, shoeH * 0.5, 0.055]} castShadow={castShadow}>
+              <boxGeometry args={[limb * 1.22, shoeH, limb * 1.55]} />
+              <meshStandardMaterial color={shoe} roughness={0.72} />
             </mesh>
           </group>
 
-          {/* Torso */}
-          <mesh position={[0, legH + torsoH * 0.5, 0]} castShadow={castShadow}>
-            <boxGeometry args={[torsoW, torsoH, torsoD]} />
+          {/* Torso — stepped shoulders, waist, and hips keep the four profiles readable. */}
+          <mesh position={[0, legH + lowerTorsoH * 0.5, 0]} castShadow={castShadow}>
+            <boxGeometry args={[waistW, lowerTorsoH, torsoD]} />
+            <meshStandardMaterial color={shade(outfit, -5)} roughness={0.5} />
+          </mesh>
+          <mesh position={[0, legH + lowerTorsoH + upperTorsoH * 0.5, 0]} castShadow={castShadow}>
+            <boxGeometry args={[shoulderW, upperTorsoH, torsoD]} />
             <meshStandardMaterial color={outfit} roughness={0.5} />
           </mesh>
 
-          {/* Arms */}
-          <group
-            ref={leftArm}
-            position={[-(torsoW * 0.5 + limb * 0.55), armY, 0]}
-          >
-            <mesh position={[0, -torsoH * 0.35, 0]} castShadow={castShadow}>
-              <boxGeometry args={[limb, torsoH * 0.85, limb]} />
+          {/* Arms — a colored sleeve into a skin forearm and small hand. */}
+          <group ref={leftArm} position={[-armX, armY, 0]}>
+            <mesh position={[0, -sleeveH * 0.5, 0]} castShadow={castShadow}>
+              <boxGeometry args={[limb * 1.08, sleeveH, limb * 1.05]} />
+              <meshStandardMaterial color={shade(outfit, -12)} />
+            </mesh>
+            <mesh
+              position={[0, -sleeveH - forearmH * 0.5, 0]}
+              castShadow={castShadow}
+            >
+              <boxGeometry args={[limb * 0.94, forearmH, limb * 0.98]} />
               <meshStandardMaterial color={colors.skin} />
             </mesh>
+            <mesh position={[0, handY, 0.015]} castShadow={castShadow}>
+              <boxGeometry args={[limb * 1.02, handH, limb * 1.08]} />
+              <meshStandardMaterial color={shade(colors.skin, 8)} />
+            </mesh>
           </group>
-          <group
-            ref={rightArm}
-            position={[torsoW * 0.5 + limb * 0.55, armY, 0]}
-          >
-            <mesh position={[0, -torsoH * 0.35, 0]} castShadow={castShadow}>
-              <boxGeometry args={[limb, torsoH * 0.85, limb]} />
+          <group ref={rightArm} position={[armX, armY, 0]}>
+            <mesh position={[0, -sleeveH * 0.5, 0]} castShadow={castShadow}>
+              <boxGeometry args={[limb * 1.08, sleeveH, limb * 1.05]} />
+              <meshStandardMaterial color={shade(outfit, -12)} />
+            </mesh>
+            <mesh
+              position={[0, -sleeveH - forearmH * 0.5, 0]}
+              castShadow={castShadow}
+            >
+              <boxGeometry args={[limb * 0.94, forearmH, limb * 0.98]} />
               <meshStandardMaterial color={colors.skin} />
+            </mesh>
+            <mesh position={[0, handY, 0.015]} castShadow={castShadow}>
+              <boxGeometry args={[limb * 1.02, handH, limb * 1.08]} />
+              <meshStandardMaterial color={shade(colors.skin, 8)} />
             </mesh>
           </group>
 
-          {/* Oversized head */}
+          {/* Small neck, oversized head, and a readable voxel face. */}
+          <mesh position={[0, torsoTop + headS * 0.08, 0]} castShadow={castShadow}>
+            <boxGeometry args={[headS * 0.42, headS * 0.18, headS * 0.42]} />
+            <meshStandardMaterial color={colors.skin} />
+          </mesh>
           <mesh position={[0, headY, 0]} castShadow={castShadow}>
             <boxGeometry args={[headS, headS, headS * 0.9]} />
+            <meshStandardMaterial color={colors.skin} roughness={0.62} />
+          </mesh>
+
+          <mesh position={[-headS * 0.51, headY, 0]} castShadow={castShadow}>
+            <boxGeometry args={[headS * 0.12, headS * 0.22, headS * 0.34]} />
+            <meshStandardMaterial color={colors.skin} />
+          </mesh>
+          <mesh position={[headS * 0.51, headY, 0]} castShadow={castShadow}>
+            <boxGeometry args={[headS * 0.12, headS * 0.22, headS * 0.34]} />
             <meshStandardMaterial color={colors.skin} />
           </mesh>
 
@@ -349,6 +439,15 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
           <mesh position={[-headS * 0.2, headY + headS * 0.08, headS * 0.48]}>
             <boxGeometry args={[headS * 0.14, headS * 0.14, 0.04]} />
             <meshStandardMaterial color="#1a1a1a" />
+          </mesh>
+
+          <mesh position={[0, headY - headS * 0.1, headS * 0.49]}>
+            <boxGeometry args={[headS * 0.1, headS * 0.1, 0.05]} />
+            <meshStandardMaterial color={shade(colors.skin, 14)} />
+          </mesh>
+          <mesh position={[0, headY - headS * 0.22, headS * 0.47]}>
+            <boxGeometry args={[headS * 0.18, headS * 0.035, 0.025]} />
+            <meshStandardMaterial color="#4a2520" />
           </mesh>
           <mesh position={[headS * 0.2, headY + headS * 0.08, headS * 0.48]}>
             <boxGeometry args={[headS * 0.14, headS * 0.14, 0.04]} />
@@ -393,118 +492,561 @@ function HairBlocks({
     case 'messy':
       return (
         <group>
-          <mesh position={[0, top + headS * 0.05, 0.02]} castShadow={castShadow}>
-            <boxGeometry args={[headS * 1.1, headS * 0.32, headS * 0.95]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-          <mesh
-            position={[-headS * 0.28, top + headS * 0.22, 0.08]}
+          <HairCap
+            color={color}
+            headS={headS}
+            headY={headY}
             castShadow={castShadow}
-          >
-            <boxGeometry args={[headS * 0.28, headS * 0.28, headS * 0.28]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
+            lowProfile
+          />
+          <HairBlock
+            position={[-headS * 0.42, top + headS * 0.15, headS * 0.14]}
+            size={[headS * 0.3, headS * 0.32, headS * 0.4]}
+            color={color}
+            shadeAmount={6}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[-headS * 0.08, top + headS * 0.32, headS * 0.12]}
+            size={[headS * 0.28, headS * 0.5, headS * 0.38]}
+            color={color}
+            shadeAmount={-2}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.26, top + headS * 0.16, headS * 0.14]}
+            size={[headS * 0.32, headS * 0.36, headS * 0.4]}
+            color={color}
+            shadeAmount={10}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.5, top + headS * 0.04, headS * 0.08]}
+            size={[headS * 0.18, headS * 0.24, headS * 0.26]}
+            rotation={[0, 0, -0.22]}
+            color={color}
+            shadeAmount={8}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[-headS * 0.34, headY + headS * 0.4, headS * 0.46]}
+            size={[headS * 0.28, headS * 0.16, headS * 0.14]}
+            color={color}
+            shadeAmount={8}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[-headS * 0.04, headY + headS * 0.44, headS * 0.46]}
+            size={[headS * 0.2, headS * 0.12, headS * 0.14]}
+            color={color}
+            shadeAmount={-4}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.32, headY + headS * 0.39, headS * 0.46]}
+            size={[headS * 0.26, headS * 0.15, headS * 0.14]}
+            color={color}
+            shadeAmount={-8}
+            castShadow={castShadow}
+          />
         </group>
       );
     case 'ponytail':
       return (
         <group>
-          {/* Crown — overhangs the head so no side pieces (avoids z-fight) */}
-          <mesh
-            position={[0, top + headS * 0.02, -headS * 0.02]}
+          <HairCap
+            color={color}
+            headS={headS}
+            headY={headY}
             castShadow={castShadow}
-          >
-            <boxGeometry args={[headS * 1.14, headS * 0.28, headS * 1.0]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-          {/* Back plate — bridges crown into the gather */}
-          <mesh
-            position={[0, headY + headS * 0.18, -headS * 0.52]}
+          />
+          <HairBlock
+            position={[headS * 0.48, top - headS * 0.06, headS * 0.16]}
+            size={[headS * 0.22, headS * 0.24, headS * 0.24]}
+            color={color}
+            shadeAmount={4}
             castShadow={castShadow}
-          >
-            <boxGeometry args={[headS * 0.9, headS * 0.55, headS * 0.24]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-          {/* High gather knot */}
-          <mesh
-            position={[0, top - headS * 0.02, -headS * 0.62]}
+          />
+          <HairBlock
+            position={[headS * 0.82, top + headS * 0.05, headS * 0.16]}
+            size={[headS * 0.42, headS * 0.22, headS * 0.38]}
+            color={color}
+            shadeAmount={12}
             castShadow={castShadow}
-          >
-            <boxGeometry args={[headS * 0.34, headS * 0.3, headS * 0.3]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-          {/* Continuous tapered tail — one parent, overlapping segments */}
-          <group
-            position={[0, top - headS * 0.12, -headS * 0.72]}
-            rotation={[-0.55, 0, 0]}
-          >
-            <mesh position={[0, -headS * 0.22, 0]} castShadow={castShadow}>
-              <boxGeometry args={[headS * 0.26, headS * 0.52, headS * 0.26]} />
-              <meshStandardMaterial color={color} />
-            </mesh>
-            <mesh position={[0, -headS * 0.58, 0]} castShadow={castShadow}>
-              <boxGeometry args={[headS * 0.2, headS * 0.42, headS * 0.2]} />
-              <meshStandardMaterial color={color} />
-            </mesh>
-            <mesh position={[0, -headS * 0.9, 0]} castShadow={castShadow}>
-              <boxGeometry args={[headS * 0.14, headS * 0.36, headS * 0.14]} />
-              <meshStandardMaterial color={color} />
-            </mesh>
-          </group>
+          />
+          <HairPuff
+            position={[headS * 0.86, top - headS * 0.02, headS * 0.16]}
+            size={[headS * 0.4, headS * 0.34, headS * 0.36]}
+            color={color}
+            shadeAmount={4}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.86, top - headS * 0.16, headS * 0.28]}
+            size={[headS * 0.34, headS * 0.1, headS * 0.14]}
+            color={color}
+            shadeAmount={45}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.94, top - headS * 0.3, headS * 0.16]}
+            size={[headS * 0.34, headS * 0.42, headS * 0.26]}
+            color={color}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 1.02, top - headS * 0.6, headS * 0.16]}
+            size={[headS * 0.3, headS * 0.38, headS * 0.23]}
+            color={color}
+            shadeAmount={-8}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 1.1, top - headS * 0.86, headS * 0.16]}
+            size={[headS * 0.24, headS * 0.28, headS * 0.2]}
+            color={color}
+            shadeAmount={8}
+            castShadow={castShadow}
+          />
         </group>
       );
     case 'afro':
       return (
-        <mesh position={[0, top + headS * 0.2, 0]} castShadow={castShadow}>
-          <boxGeometry args={[headS * 1.35, headS * 0.85, headS * 1.3]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
+        <group>
+          {/* Filled crown keeps the halo connected across the top of the head. */}
+          <HairBlock
+            position={[0, top - headS * 0.03, 0]}
+            size={[headS * 1.02, headS * 0.28, headS * 0.96]}
+            color={color}
+            shadeAmount={-4}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, headY + headS * 0.24, -headS * 0.4]}
+            size={[headS * 1.1, headS * 0.44, headS * 0.24]}
+            color={color}
+            shadeAmount={-8}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, headY - headS * 0.02, -headS * 0.46]}
+            size={[headS * 0.96, headS * 0.36, headS * 0.2]}
+            color={color}
+            shadeAmount={-4}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[-headS * 0.6, headY + headS * 0.08, -headS * 0.08]}
+            size={[headS * 0.44, headS * 0.72, headS * 0.62]}
+            color={color}
+            shadeAmount={6}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.6, headY + headS * 0.08, -headS * 0.08]}
+            size={[headS * 0.44, headS * 0.72, headS * 0.62]}
+            color={color}
+            shadeAmount={-10}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[-headS * 0.35, top + headS * 0.1, -headS * 0.22]}
+            size={[headS * 0.5, headS * 0.42, headS * 0.5]}
+            color={color}
+            shadeAmount={2}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.35, top + headS * 0.1, -headS * 0.22]}
+            size={[headS * 0.5, headS * 0.42, headS * 0.5]}
+            color={color}
+            shadeAmount={10}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, top + headS * 0.22, -headS * 0.22]}
+            size={[headS * 0.52, headS * 0.5, headS * 0.54]}
+            color={color}
+            shadeAmount={-2}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[-headS * 0.52, headY - headS * 0.2, -headS * 0.08]}
+            size={[headS * 0.34, headS * 0.36, headS * 0.48]}
+            color={color}
+            shadeAmount={-2}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.52, headY - headS * 0.2, -headS * 0.08]}
+            size={[headS * 0.34, headS * 0.36, headS * 0.48]}
+            color={color}
+            shadeAmount={4}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, headY - headS * 0.18, -headS * 0.48]}
+            size={[headS * 0.9, headS * 0.34, headS * 0.2]}
+            color={color}
+            shadeAmount={-14}
+            castShadow={castShadow}
+          />
+        </group>
       );
     case 'mohawk':
       return (
-        <mesh position={[0, top + headS * 0.28, 0]} castShadow={castShadow}>
-          <boxGeometry args={[headS * 0.22, headS * 0.55, headS * 0.85]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
+        <group>
+          <HairCap
+            color={color}
+            headS={headS}
+            headY={headY}
+            castShadow={castShadow}
+            lowProfile
+          />
+          <HairBlock
+            position={[0, top + headS * 0.04, 0]}
+            size={[headS * 0.36, headS * 0.2, headS * 0.96]}
+            color={color}
+            shadeAmount={-4}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, top + headS * 0.18, headS * 0.36]}
+            size={[headS * 0.34, headS * 0.34, headS * 0.22]}
+            color={color}
+            shadeAmount={8}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, top + headS * 0.3, headS * 0.18]}
+            size={[headS * 0.38, headS * 0.48, headS * 0.22]}
+            color={color}
+            shadeAmount={-1}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, top + headS * 0.4, -headS * 0.02]}
+            size={[headS * 0.4, headS * 0.66, headS * 0.24]}
+            color={color}
+            shadeAmount={10}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, top + headS * 0.3, -headS * 0.2]}
+            size={[headS * 0.38, headS * 0.48, headS * 0.22]}
+            color={color}
+            shadeAmount={-3}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, top + headS * 0.17, -headS * 0.38]}
+            size={[headS * 0.34, headS * 0.32, headS * 0.2]}
+            color={color}
+            shadeAmount={-10}
+            castShadow={castShadow}
+          />
+        </group>
       );
     case 'bun':
       return (
         <group>
-          <mesh position={[0, top + headS * 0.02, 0.02]} castShadow={castShadow}>
-            <boxGeometry args={[headS * 1.05, headS * 0.24, headS * 0.95]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-          <mesh position={[0, top + headS * 0.32, 0]} castShadow={castShadow}>
-            <boxGeometry args={[headS * 0.4, headS * 0.4, headS * 0.4]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
+          <HairCap
+            color={color}
+            headS={headS}
+            headY={headY}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[-headS * 0.44, headY + headS * 0.18, -headS * 0.36]}
+            size={[headS * 0.14, headS * 0.3, headS * 0.24]}
+            color={color}
+            shadeAmount={-7}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.44, headY + headS * 0.18, -headS * 0.36]}
+            size={[headS * 0.14, headS * 0.3, headS * 0.24]}
+            color={color}
+            shadeAmount={-12}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, top + headS * 0.06, -headS * 0.08]}
+            size={[headS * 0.34, headS * 0.2, headS * 0.3]}
+            color={color}
+            shadeAmount={45}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.04, top + headS * 0.24, -headS * 0.12]}
+            size={[headS * 0.58, headS * 0.4, headS * 0.5]}
+            color={color}
+            shadeAmount={5}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.06, top + headS * 0.47, -headS * 0.14]}
+            size={[headS * 0.36, headS * 0.2, headS * 0.34]}
+            color={color}
+            shadeAmount={12}
+            castShadow={castShadow}
+          />
         </group>
       );
     case 'long':
       return (
         <group>
-          <mesh position={[0, top + headS * 0.02, 0.02]} castShadow={castShadow}>
-            <boxGeometry args={[headS * 1.08, headS * 0.26, headS * 0.95]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
-          <mesh
-            position={[0, headY - headS * 0.15, -headS * 0.4]}
+          <HairCap
+            color={color}
+            headS={headS}
+            headY={headY}
             castShadow={castShadow}
-          >
-            <boxGeometry args={[headS * 1.0, headS * 0.85, headS * 0.28]} />
-            <meshStandardMaterial color={color} />
-          </mesh>
+          />
+          <HairBlock
+            position={[-headS * 0.58, headY + headS * 0.14, headS * 0.38]}
+            size={[headS * 0.32, headS * 0.62, headS * 0.3]}
+            color={color}
+            shadeAmount={6}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.58, headY + headS * 0.14, headS * 0.38]}
+            size={[headS * 0.32, headS * 0.62, headS * 0.3]}
+            color={color}
+            shadeAmount={-8}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[-headS * 0.64, headY - headS * 0.25, headS * 0.36]}
+            size={[headS * 0.38, headS * 0.48, headS * 0.32]}
+            color={color}
+            shadeAmount={-2}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.64, headY - headS * 0.25, headS * 0.36]}
+            size={[headS * 0.38, headS * 0.48, headS * 0.32]}
+            color={color}
+            shadeAmount={-12}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[-headS * 0.58, headY - headS * 0.62, headS * 0.31]}
+            size={[headS * 0.3, headS * 0.3, headS * 0.28]}
+            color={color}
+            shadeAmount={14}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.58, headY - headS * 0.62, headS * 0.31]}
+            size={[headS * 0.3, headS * 0.3, headS * 0.28]}
+            color={color}
+            shadeAmount={-16}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, headY + headS * 0.04, -headS * 0.46]}
+            size={[headS * 0.92, headS * 0.5, headS * 0.22]}
+            color={color}
+            shadeAmount={-10}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, headY - headS * 0.38, -headS * 0.46]}
+            size={[headS * 0.8, headS * 0.38, headS * 0.2]}
+            color={color}
+            shadeAmount={-4}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, headY - headS * 0.66, -headS * 0.44]}
+            size={[headS * 0.68, headS * 0.28, headS * 0.18]}
+            color={color}
+            shadeAmount={-8}
+            castShadow={castShadow}
+          />
         </group>
       );
     case 'short':
     default:
       return (
-        <mesh position={[0, top + headS * 0.02, 0.02]} castShadow={castShadow}>
-          <boxGeometry args={[headS * 1.05, headS * 0.28, headS * 0.95]} />
-          <meshStandardMaterial color={color} />
-        </mesh>
+        <group>
+          <HairCap
+            color={color}
+            headS={headS}
+            headY={headY}
+            castShadow={castShadow}
+            sideburns
+          />
+          <HairBlock
+            position={[-headS * 0.24, headY + headS * 0.36, headS * 0.48]}
+            size={[headS * 0.28, headS * 0.16, headS * 0.14]}
+            rotation={[0, 0, -0.08]}
+            color={color}
+            shadeAmount={6}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.18, headY + headS * 0.35, headS * 0.48]}
+            size={[headS * 0.24, headS * 0.14, headS * 0.14]}
+            rotation={[0, 0, 0.1]}
+            color={color}
+            shadeAmount={-6}
+            castShadow={castShadow}
+          />
+        </group>
       );
   }
+}
+
+function HairCap({
+  color,
+  headS,
+  headY,
+  castShadow,
+  sideburns = false,
+  lowProfile = false,
+  rearWrap = true,
+}: {
+  color: string;
+  headS: number;
+  headY: number;
+  castShadow: boolean;
+  sideburns?: boolean;
+  lowProfile?: boolean;
+  rearWrap?: boolean;
+}) {
+  const top = headY + headS * 0.5;
+  return (
+    <group>
+      <HairBlock
+        position={[0, top - headS * 0.02, headS * 0.02]}
+        size={[headS * 1.04, headS * (lowProfile ? 0.14 : 0.18), headS * 0.98]}
+        color={color}
+        shadeAmount={-4}
+        castShadow={castShadow}
+      />
+      {!lowProfile ? (
+        <HairBlock
+          position={[0, top + headS * 0.1, -headS * 0.01]}
+          size={[headS * 0.86, headS * 0.14, headS * 0.82]}
+          color={color}
+          shadeAmount={3}
+          castShadow={castShadow}
+        />
+      ) : null}
+      <HairBlock
+        position={[0, headY + headS * 0.41, headS * 0.46]}
+        size={[headS * (lowProfile ? 0.72 : 0.82), headS * 0.14, headS * 0.12]}
+        color={color}
+        shadeAmount={5}
+        castShadow={castShadow}
+      />
+      {rearWrap ? (
+        <>
+          <HairBlock
+            position={[0, headY + headS * 0.18, -headS * 0.43]}
+            size={[headS * 0.94, headS * (lowProfile ? 0.24 : 0.28), headS * 0.18]}
+            color={color}
+            shadeAmount={lowProfile ? -10 : -6}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[0, headY + headS * 0.36, -headS * 0.36]}
+            size={[headS * 0.9, headS * (lowProfile ? 0.28 : 0.3), headS * 0.28]}
+            color={color}
+            shadeAmount={lowProfile ? -4 : 2}
+            castShadow={castShadow}
+          />
+        </>
+      ) : null}
+      {sideburns ? (
+        <>
+          <HairBlock
+            position={[-headS * 0.49, headY + headS * 0.02, headS * 0.04]}
+            size={[headS * 0.13, headS * 0.28, headS * 0.48]}
+            color={color}
+            shadeAmount={7}
+            castShadow={castShadow}
+          />
+          <HairBlock
+            position={[headS * 0.49, headY + headS * 0.02, headS * 0.04]}
+            size={[headS * 0.13, headS * 0.28, headS * 0.48]}
+            color={color}
+            shadeAmount={-10}
+            castShadow={castShadow}
+          />
+        </>
+      ) : null}
+    </group>
+  );
+}
+
+function HairBlock({
+  position,
+  size,
+  color,
+  castShadow,
+  shadeAmount = 0,
+  rotation,
+}: {
+  position: [number, number, number];
+  size: [number, number, number];
+  color: string;
+  castShadow: boolean;
+  shadeAmount?: number;
+  rotation?: [number, number, number];
+}) {
+  return (
+    <mesh position={position} rotation={rotation} castShadow={castShadow}>
+      <boxGeometry args={size} />
+      <meshStandardMaterial color={shade(color, shadeAmount)} roughness={0.72} />
+    </mesh>
+  );
+}
+
+/** Stepped voxel volume for hairstyles that need a softer, clustered silhouette. */
+function HairPuff({
+  position,
+  size,
+  color,
+  castShadow,
+  shadeAmount = 0,
+  rotation,
+}: {
+  position: [number, number, number];
+  size: [number, number, number];
+  color: string;
+  castShadow: boolean;
+  shadeAmount?: number;
+  rotation?: [number, number, number];
+}) {
+  const [width, height, depth] = size;
+  return (
+    <group position={position} rotation={rotation}>
+      <HairBlock
+        position={[0, -height * 0.16, 0]}
+        size={[width * 0.82, height * 0.52, depth * 0.82]}
+        color={color}
+        shadeAmount={shadeAmount - 5}
+        castShadow={castShadow}
+      />
+      <HairBlock
+        position={[0, height * 0.04, 0]}
+        size={[width, height * 0.5, depth]}
+        color={color}
+        shadeAmount={shadeAmount}
+        castShadow={castShadow}
+      />
+      <HairBlock
+        position={[width * 0.06, height * 0.27, depth * 0.02]}
+        size={[width * 0.56, height * 0.3, depth * 0.58]}
+        color={color}
+        shadeAmount={shadeAmount + 7}
+        castShadow={castShadow}
+      />
+    </group>
+  );
 }
 
 function Crown({ y, castShadow = true }: { y: number; castShadow?: boolean }) {

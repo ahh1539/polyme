@@ -84,6 +84,9 @@ export interface CombatAttrs {
 
 /** Parametric scales for the chunky voxel mini-fig mesh. */
 export interface MeshParams {
+  /** Source profile retained so the renderer can shape the silhouette, not just scale it. */
+  bodyType?: BodyType;
+  build?: Build;
   legsY: number;
   torsoY: number;
   torsoXZ: number;

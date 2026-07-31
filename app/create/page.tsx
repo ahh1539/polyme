@@ -1,41 +1,17 @@
-'use client';
-
-import { Suspense, useEffect, useState } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
 import { CharacterCreator } from '@/components/creator/CharacterCreator';
-import { useSavedCharactersStore } from '@/lib/store/saved-characters-store';
 
-function CreatePageInner() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const slotParam = searchParams.get('slot');
-  const savedCharacters = useSavedCharactersStore((s) => s.savedCharacters);
-  const loadSlot = useSavedCharactersStore((s) => s.loadSlot);
-  const [hydrated, setHydrated] = useState(() =>
-    useSavedCharactersStore.persist.hasHydrated(),
-  );
+type PageProps = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
-  useEffect(() => {
-    if (useSavedCharactersStore.persist.hasHydrated()) return;
-    return useSavedCharactersStore.persist.onFinishHydration(() => {
-      setHydrated(true);
-    });
-  }, []);
+function first(value: string | string[] | undefined): string | undefined {
+  if (Array.isArray(value)) return value[0];
+  return value;
+}
 
-  const editingSlotId =
-    hydrated &&
-    slotParam &&
-    savedCharacters.some((savedCharacter) => savedCharacter.id === slotParam)
-      ? slotParam
-      : null;
-
-  useEffect(() => {
-    if (!hydrated || !slotParam) return;
-    if (!savedCharacters.some((savedCharacter) => savedCharacter.id === slotParam)) {
-      return;
-    }
-    loadSlot(slotParam);
-  }, [hydrated, loadSlot, savedCharacters, slotParam]);
+export default async function CreatePage({ searchParams }: PageProps) {
+  const params = await searchParams;
+  const slotParam = first(params.slot) ?? null;
 
   return (
     <main className="relative min-h-full flex-1 overflow-hidden px-4 py-8 sm:px-6 sm:py-10">
@@ -48,25 +24,10 @@ function CreatePageInner() {
         className="poly-grid-dots pointer-events-none absolute inset-0 -z-10 opacity-40"
       />
       <CharacterCreator
-        editingSlotId={editingSlotId}
-        onContinue={() => router.push('/setup')}
+        key={slotParam ?? 'new'}
+        editingSlotId={slotParam}
+        continueHref="/setup"
       />
     </main>
-  );
-}
-
-export default function CreatePage() {
-  return (
-    <Suspense
-      fallback={
-        <main className="relative min-h-full flex-1 px-4 py-8 sm:px-6 sm:py-10">
-          <p className="text-sm font-bold text-[var(--poly-ink-muted)]">
-            Loading creator…
-          </p>
-        </main>
-      }
-    >
-      <CreatePageInner />
-    </Suspense>
   );
 }

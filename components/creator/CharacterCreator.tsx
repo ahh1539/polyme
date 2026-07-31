@@ -41,6 +41,7 @@ export function CharacterCreator({
 
   /** Single source of truth for “which roster build am I editing?” */
   const [activeSlotId, setActiveSlotId] = useState<string | null>(editingSlotId);
+  const loadedEditingSlot = useRef<string | null>(null);
   const [justSaved, setJustSaved] = useState(false);
   const justSavedTimer = useRef<number | null>(null);
 
@@ -59,8 +60,13 @@ export function CharacterCreator({
   const requestIdRef = useRef(0);
 
   useEffect(() => {
-    setActiveSlotId(editingSlotId);
-  }, [editingSlotId]);
+    if (!editingSlotId || loadedEditingSlot.current === editingSlotId) return;
+    if (!savedCharacters.some((character) => character.id === editingSlotId)) {
+      return;
+    }
+    loadSlot(editingSlotId);
+    loadedEditingSlot.current = editingSlotId;
+  }, [editingSlotId, loadSlot, savedCharacters]);
 
   useEffect(() => {
     return () => {
@@ -74,11 +80,8 @@ export function CharacterCreator({
   const activeSlot = activeSlotId
     ? savedCharacters.find((c) => c.id === activeSlotId)
     : undefined;
-
-  // Slot deleted out from under us
-  useEffect(() => {
-    if (activeSlotId && !activeSlot) setActiveSlotId(null);
-  }, [activeSlot, activeSlotId]);
+  // Keep deleted slots from appearing active without synchronously setting state in an effect.
+  const activeSlotKey = activeSlot?.id ?? null;
 
   const workingConfig = pendingDraft?.config ?? null;
   const displayConfig = workingConfig ?? config;
@@ -221,12 +224,12 @@ export function CharacterCreator({
   );
 
   const handleSaveActive = useCallback(() => {
-    if (!activeSlotId || !activeSlot) return;
+    if (!activeSlotKey || !activeSlot) return;
     const toSave = resolveConfigToPersist();
     const label = toSave.quick.name?.trim() || activeSlot.name;
-    updateSlot(activeSlotId, toSave, label);
+    updateSlot(activeSlotKey, toSave, label);
     flashSaved();
-  }, [activeSlot, activeSlotId, flashSaved, resolveConfigToPersist, updateSlot]);
+  }, [activeSlot, activeSlotKey, flashSaved, resolveConfigToPersist, updateSlot]);
 
   const handleSaveAsNew = useCallback(() => {
     const toSave = resolveConfigToPersist();
@@ -333,7 +336,7 @@ export function CharacterCreator({
             onConfigChange={handlePendingConfigChange}
           />
           <SavedCharactersPanel
-            activeSlotId={activeSlotId}
+            activeSlotId={activeSlotKey}
             workingConfig={workingConfig}
             onWorkingConfigChange={handlePendingConfigChange}
             onLoadSlot={handleLoadSlot}

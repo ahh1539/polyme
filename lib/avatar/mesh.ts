@@ -50,6 +50,8 @@ export function avatarToMeshParams(quick: QuickStats): MeshParams {
   );
 
   return {
+    bodyType: quick.bodyType,
+    build: quick.build,
     legsY: round3((body.legsY ?? 1) * heightScale),
     torsoY: round3((body.torsoY ?? 1) * (0.92 + (heightScale - 0.82) * 0.55)),
     torsoXZ: round3(build.torsoXZ * (body.torsoXZ ?? 1)),

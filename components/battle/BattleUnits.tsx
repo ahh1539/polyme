@@ -136,6 +136,27 @@ function emptyMap() {
   return new Map<string, VisualUnit>()
 }
 
+/** Sim ids are `${team}-${kind}-${n}` — reliable when the visuals map races React mount. */
+function parseUnitIdentity(id: string): {
+  kind: string
+  team: 'player' | 'enemy'
+} | null {
+  const match = /^(player|enemy)-(.+)-(\d+)$/.exec(id)
+  if (!match) return null
+  return {
+    team: match[1] as 'player' | 'enemy',
+    kind: match[2]!,
+  }
+}
+
+function resolveUnitMeta(
+  id: string,
+  seed?: Pick<VisualUnit, 'kind' | 'team'> | null,
+): { kind: string; team: 'player' | 'enemy' } {
+  if (seed) return { kind: seed.kind, team: seed.team }
+  return parseUnitIdentity(id) ?? { kind: 'clone', team: 'player' }
+}
+
 function applySpawn(map: Map<string, VisualUnit>, p: SpawnPayload) {
   map.set(p.unitId, {
     id: p.unitId,
@@ -572,12 +593,11 @@ function UnitMesh({
   const headingRef = useRef(0)
   const crownRef = useRef(false)
 
-  // Stable mesh identity — set once when the unit appears in the visuals map.
-  const seed = visuals.current.get(id)
-  const [meta] = useState(() => ({
-    kind: seed?.kind ?? 'clone',
-    team: (seed?.team ?? 'player') as 'player' | 'enemy',
-  }))
+  // Prefer visuals seed; fall back to id parse so a cleared map can't force player clones.
+  const [meta, setMeta] = useState(() =>
+    resolveUnitMeta(id, visuals.current.get(id)),
+  )
+  const metaRef = useRef(meta)
   // Crown flips only on control handoff — rare setState OK.
   const [crown, setCrown] = useState(false)
   const isClone = meta.team === 'player' || meta.kind === 'clone'
@@ -588,6 +608,12 @@ function UnitMesh({
     if (!v || !ref.current) {
       if (ref.current) ref.current.visible = false
       return
+    }
+    // Correct frozen identity if mount raced an empty visuals map.
+    if (v.kind !== metaRef.current.kind || v.team !== metaRef.current.team) {
+      const next = { kind: v.kind, team: v.team }
+      metaRef.current = next
+      setMeta(next)
     }
     ref.current.position.set(v.x, 0, v.z)
 
