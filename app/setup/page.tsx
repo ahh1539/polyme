@@ -20,6 +20,7 @@ import {
   isCustomScenario,
   isDuelScenario,
   listScenarios,
+  tryResolveScenarioEnemies,
   totalCustomEnemyCount,
 } from '@/lib/scenarios'
 import { useAvatarStore } from '@/lib/store/avatar-store'
@@ -159,7 +160,7 @@ export default function SetupPage() {
       }
       return picks
     }
-    return scenario.enemies.map((e) => {
+    return (tryResolveScenarioEnemies(scenario.enemies) ?? []).map((e) => {
       const entry = getEnemyCatalogEntry(e.kind)
       return {
         kind: e.kind,

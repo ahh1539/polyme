@@ -5,6 +5,10 @@ import {
   type ArenaObstacle,
 } from './arena-obstacles'
 import { getArenaModifiers } from './arena-modifiers'
+import {
+  enemyIsSkirmisher,
+  enemyTriggersWildlifeFear,
+} from '@/lib/enemies'
 import { estimateCombatOdds, getCombatProfile } from './balance'
 import { createSeededRng, type SeededRng } from './seeded-rng'
 import type {
@@ -281,10 +285,7 @@ function personalityFor(
   const speed = attrs.speed - jitter * 0.25
   const grit = attrs.grit + ((h % 7) - 3)
   const chaos = attrs.chaos + ((h % 11) - 5)
-  const skirmisher =
-    kind === 'goose' ||
-    kind === 'athlete' ||
-    speed >= 62
+  const skirmisher = enemyIsSkirmisher(kind) || speed >= 62
   const brawler = !skirmisher && power >= 56 && speed < 58
 
   return {
@@ -465,7 +466,7 @@ function chooseTarget(
 
 /** Preferred stand-off: kiters stay near attack edge; tanks walk in. */
 function preferredRange(unit: InternalUnit, style: Personality): number {
-  if (style.skirmisher || unit.kind === 'goose' || unit.kind === 'athlete') {
+  if (style.skirmisher) {
     return ATTACK_RANGE * 0.95
   }
   if (style.brawler) return ATTACK_RANGE * 0.22
@@ -473,8 +474,8 @@ function preferredRange(unit: InternalUnit, style: Personality): number {
   return ATTACK_RANGE * 0.3
 }
 
-function isKiter(unit: InternalUnit, style: Personality): boolean {
-  return style.skirmisher || unit.kind === 'goose' || unit.kind === 'athlete'
+function isKiter(_unit: InternalUnit, style: Personality): boolean {
+  return style.skirmisher
 }
 
 /** Side-offset around target from unit id — pile-ons look like a surround. */
@@ -1204,7 +1205,9 @@ function initContext(options: BattleOptions): SimContext {
   }
 
   const units = [...playerUnits, ...enemyUnits]
-  const hasGoose = options.enemies.some((e) => e.kind === 'goose')
+  const hasGoose = options.enemies.some((e) =>
+    enemyTriggersWildlifeFear(e.kind),
+  )
   const avgPlayerGrit = options.playerAttrs.grit
   const wildlifeFear =
     options.wildlifeFear != null

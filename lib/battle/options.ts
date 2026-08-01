@@ -8,6 +8,7 @@ import {
   getScenario,
   isCustomScenario,
   isDuelScenario,
+  tryResolveScenarioEnemies,
   type CustomEnemyPick,
   type ScenarioDef,
 } from '@/lib/scenarios'
@@ -85,7 +86,10 @@ export function buildBattleOptions(args: {
       if (enemyDefs.length === 0) return null
     }
 
-    enemies = enemyDefs.map((e) => ({
+    const resolved = tryResolveScenarioEnemies(enemyDefs)
+    if (!resolved || resolved.length === 0) return null
+
+    enemies = resolved.map((e) => ({
       kind: e.kind,
       name: enemyName(e.nameTemplate),
       count: e.count,

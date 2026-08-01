@@ -1,7 +1,11 @@
 import { CUSTOM_SCENARIO, DUEL_SCENARIO, SCENARIOS } from './pack'
 import type { ScenarioDef } from './types'
 
-export type { ScenarioDef, ScenarioEnemy } from './types'
+export type {
+  ResolvedScenarioEnemy,
+  ScenarioDef,
+  ScenarioEnemy,
+} from './types'
 export {
   CUSTOM_SCENARIO,
   DUEL_SCENARIO,
@@ -20,6 +24,12 @@ export {
   type EnemyCatalogEntry,
   type EnemyKindId,
 } from './enemy-catalog'
+export {
+  ABSOLUTE_ENEMY_COUNT_CAP,
+  resolveScenarioEnemy,
+  resolveScenarioEnemies,
+  tryResolveScenarioEnemies,
+} from './resolve'
 
 /** Preset scenarios only (no custom / duel). */
 export function listScenarios(): ScenarioDef[] {

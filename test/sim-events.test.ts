@@ -5,7 +5,7 @@ import type {
   BattleOptions,
   MoralePayload,
 } from '@/lib/sim/types'
-import { getScenario } from '@/lib/scenarios'
+import { getScenario, resolveScenarioEnemies } from '@/lib/scenarios'
 import { computeCombatAttrs, defaultAvatarConfig } from '@/lib/avatar'
 
 /** Surfaces that must acknowledge each BattleEventType the engine can emit. */
@@ -107,18 +107,19 @@ describe('sim event behavior', () => {
       advanced: { ...(defaultAvatarConfig().advanced ?? {}), fearOfAnimals: 90 },
     }
     const attrs = computeCombatAttrs(config)
+    const gooseEnemies = resolveScenarioEnemies(goose!.enemies).map((e) => ({
+      kind: e.kind,
+      name: e.nameTemplate,
+      count: e.count,
+      attrs: e.attrs,
+      hp: e.hp,
+    }))
     // Force wildlife fear path via options
     const result = runBattle({
       seed: 'goose-morale',
       playerAttrs: { ...attrs, grit: 35 },
       playerCount: goose!.defaultPlayerCount,
-      enemies: goose!.enemies.map((e) => ({
-        kind: e.kind,
-        name: e.nameTemplate,
-        count: e.count,
-        attrs: e.attrs,
-        hp: e.hp,
-      })),
+      enemies: gooseEnemies,
       arenaId: goose!.defaultArena,
       wildlifeFear: 0.9,
     })
@@ -133,13 +134,7 @@ describe('sim event behavior', () => {
       seed: 'goose-morale-live',
       playerAttrs: { ...attrs, grit: 35 },
       playerCount: goose!.defaultPlayerCount,
-      enemies: goose!.enemies.map((e) => ({
-        kind: e.kind,
-        name: e.nameTemplate,
-        count: e.count,
-        attrs: e.attrs,
-        hp: e.hp,
-      })),
+      enemies: gooseEnemies,
       arenaId: goose!.defaultArena,
       wildlifeFear: 0.9,
     })

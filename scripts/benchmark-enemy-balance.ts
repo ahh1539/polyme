@@ -5,8 +5,8 @@ import {
 import {
   ENEMY_CATALOG,
   SCENARIOS,
+  resolveScenarioEnemies,
   type EnemyCatalogEntry,
-  type ScenarioEnemy,
 } from '@/lib/scenarios'
 import { runBattle } from '@/lib/sim'
 import type { AvatarConfig, Fitness } from '@/lib/avatar/types'
@@ -48,8 +48,10 @@ function wave(target: EnemyCatalogEntry, count: number): EnemyWave {
   }
 }
 
-function scenarioWaves(enemies: ScenarioEnemy[]): EnemyWave[] {
-  return enemies.map((target) => ({
+function scenarioWaves(
+  enemies: (typeof SCENARIOS)[number]['enemies'],
+): EnemyWave[] {
+  return resolveScenarioEnemies(enemies).map((target) => ({
     kind: target.kind,
     name: target.nameTemplate,
     count: target.count,
