@@ -1,13 +1,42 @@
-'use client';
+'use client'
 
-import { useState } from 'react';
-import { SignInPrompt } from './SignInPrompt';
-import { useAuth } from './AuthProvider';
+import { useState } from 'react'
+import { SignInPrompt } from './SignInPrompt'
+import { useAuth } from './AuthProvider'
+import { useSavedCharactersStore } from '@/lib/store/saved-characters-store'
+
+function syncBadge(status: string): { label: string; className: string } {
+  switch (status) {
+    case 'synced':
+      return {
+        label: 'Synced',
+        className: 'bg-[var(--poly-sky)]',
+      }
+    case 'syncing':
+      return {
+        label: 'Syncing',
+        className: 'bg-[var(--poly-banana)]',
+      }
+    case 'error':
+      return {
+        label: 'Sync error',
+        className: 'bg-[var(--poly-coral)] text-white',
+      }
+    default:
+      return {
+        label: 'Signed in',
+        className: 'bg-[var(--poly-mint)]',
+      }
+  }
+}
 
 export function AccountPanel() {
-  const { status, user, signOut } = useAuth();
-  const [isSigningOut, setIsSigningOut] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const { status, user, signOut } = useAuth()
+  const syncStatus = useSavedCharactersStore((state) => state.syncStatus)
+  const syncError = useSavedCharactersStore((state) => state.syncError)
+  const requestSync = useSavedCharactersStore((state) => state.requestSync)
+  const [isSigningOut, setIsSigningOut] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   if (status === 'signed-out' || status === 'loading' || status === 'unavailable') {
     return (
@@ -32,23 +61,24 @@ export function AccountPanel() {
           callbackUrl="/settings"
         />
       </section>
-    );
+    )
   }
 
-  if (!user) return null;
+  if (!user) return null
 
-  const initial = user.name.trim().charAt(0).toUpperCase() || 'P';
+  const initial = user.name.trim().charAt(0).toUpperCase() || 'P'
+  const badge = syncBadge(syncStatus)
   const handleSignOut = async () => {
-    setError(null);
-    setIsSigningOut(true);
+    setError(null)
+    setIsSigningOut(true)
     try {
-      await signOut();
+      await signOut()
     } catch {
-      setError('Could not sign out. Please try again.');
+      setError('Could not sign out. Please try again.')
     } finally {
-      setIsSigningOut(false);
+      setIsSigningOut(false)
     }
-  };
+  }
 
   return (
     <section>
@@ -61,8 +91,10 @@ export function AccountPanel() {
             Your cloud roster
           </h2>
         </div>
-        <span className="rounded-full border-2 border-[var(--poly-ink)] bg-[var(--poly-sky)] px-2 py-1 text-[10px] font-black uppercase tracking-wide">
-          Synced
+        <span
+          className={`rounded-full border-2 border-[var(--poly-ink)] px-2 py-1 text-[10px] font-black uppercase tracking-wide ${badge.className}`}
+        >
+          {badge.label}
         </span>
       </div>
       <div className="flex flex-col gap-4 rounded-2xl border-[3px] border-[var(--poly-ink)] bg-white/90 p-4 shadow-[4px_4px_0_var(--poly-ink)] sm:flex-row sm:items-center sm:justify-between">
@@ -88,20 +120,36 @@ export function AccountPanel() {
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          disabled={isSigningOut}
-          className="rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-paper)] px-4 py-2 text-sm font-extrabold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55"
-        >
-          {isSigningOut ? 'Signing out…' : 'Sign out'}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {syncStatus === 'error' ? (
+            <button
+              type="button"
+              onClick={() => requestSync()}
+              className="rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] px-4 py-2 text-sm font-extrabold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5"
+            >
+              Retry sync
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={isSigningOut}
+            className="rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-paper)] px-4 py-2 text-sm font-extrabold text-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)] transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-55"
+          >
+            {isSigningOut ? 'Signing out…' : 'Sign out'}
+          </button>
+        </div>
       </div>
+      {syncError ? (
+        <p role="alert" className="mt-2 text-xs font-bold text-[var(--poly-coral-deep)]">
+          {syncError}
+        </p>
+      ) : null}
       {error ? (
         <p role="alert" className="mt-2 text-xs font-bold text-[var(--poly-coral-deep)]">
           {error}
         </p>
       ) : null}
     </section>
-  );
+  )
 }

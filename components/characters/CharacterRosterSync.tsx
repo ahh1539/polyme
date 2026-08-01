@@ -1,71 +1,85 @@
-'use client';
+'use client'
 
-import { useEffect, useRef } from 'react';
-import { useAuth } from '@/components/auth/AuthProvider';
+import { useEffect, useRef, useState } from 'react'
+import { useAuth } from '@/components/auth/AuthProvider'
 import {
   listCharacters,
   syncCharacters,
-} from '@/lib/characters/client';
-import { useSavedCharactersStore } from '@/lib/store/saved-characters-store';
+} from '@/lib/characters/client'
+import { useSavedCharactersStore } from '@/lib/store/saved-characters-store'
 
+/**
+ * Imports the guest roster once on sign-in and keeps a generation token so
+ * late responses cannot write after sign-out or an account switch.
+ */
 export function CharacterRosterSync() {
-  const { status, user } = useAuth();
-  const syncingRef = useRef(false);
-  const attemptedUserRef = useRef<string | null>(null);
+  const { status, user } = useAuth()
+  const syncGeneration = useSavedCharactersStore((state) => state.syncGeneration)
+  const syncStatus = useSavedCharactersStore((state) => state.syncStatus)
+  const syncedUserId = useSavedCharactersStore((state) => state.syncedUserId)
+  const generationRef = useRef(0)
+  const [hydrated, setHydrated] = useState(false)
 
   useEffect(() => {
-    if (status === 'signed-out') {
-      attemptedUserRef.current = null;
-      useSavedCharactersStore.getState().clearCloudRoster();
-      return;
+    const finish = () => setHydrated(true)
+    if (useSavedCharactersStore.persist.hasHydrated()) {
+      finish()
+      return
+    }
+    return useSavedCharactersStore.persist.onFinishHydration(finish)
+  }, [])
+
+  useEffect(() => {
+    if (!hydrated) return
+
+    if (status === 'signed-out' || status === 'unavailable') {
+      generationRef.current += 1
+      useSavedCharactersStore.getState().clearCloudRoster()
+      return
     }
 
-    if (status !== 'signed-in' || !user || syncingRef.current) return;
+    if (status !== 'signed-in' || !user) return
 
-    const store = useSavedCharactersStore.getState();
-    if (
-      store.syncedUserId === user.id &&
-      (store.syncStatus === 'synced' || store.syncStatus === 'error')
-    ) {
-      return;
-    }
-    if (attemptedUserRef.current === user.id) return;
+    // Terminal until requestSync() bumps syncGeneration back to idle.
+    if (syncedUserId === user.id && syncStatus === 'synced') return
+    if (syncStatus === 'syncing' || syncStatus === 'error') return
 
-    attemptedUserRef.current = user.id;
-    syncingRef.current = true;
-    store.setSyncState({ status: 'syncing' });
+    const generation = ++generationRef.current
+    useSavedCharactersStore.getState().setSyncState({ status: 'syncing' })
 
     void (async () => {
       try {
-        const current = useSavedCharactersStore.getState();
+        const current = useSavedCharactersStore.getState()
         if (current.syncedUserId && current.syncedUserId !== user.id) {
-          current.clearCloudRoster();
+          current.clearCloudRoster()
         }
 
         const guestCharacters = useSavedCharactersStore
           .getState()
           .savedCharacters.filter((character) => !character.cloudId)
-          .map(({ sourceKey, name, config }) => ({ sourceKey, name, config }));
+          .map(({ sourceKey, name, config }) => ({ sourceKey, name, config }))
 
         const response = guestCharacters.length
           ? await syncCharacters(guestCharacters)
-          : await listCharacters();
+          : await listCharacters()
+
+        if (generation !== generationRef.current) return
+
         useSavedCharactersStore
           .getState()
-          .setCloudRoster(user.id, response.characters);
+          .setCloudRoster(user.id, response.characters)
       } catch (error) {
+        if (generation !== generationRef.current) return
         const message =
           error instanceof Error
             ? error.message
-            : 'Could not sync your character roster.';
+            : 'Could not sync your character roster.'
         useSavedCharactersStore
           .getState()
-          .setSyncState({ status: 'error', error: message });
-      } finally {
-        syncingRef.current = false;
+          .setSyncState({ status: 'error', error: message })
       }
-    })();
-  }, [status, user]);
+    })()
+  }, [hydrated, status, user, syncGeneration, syncStatus, syncedUserId])
 
-  return null;
+  return null
 }

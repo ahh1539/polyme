@@ -34,6 +34,7 @@ export type SavedCharactersPanelProps = {
   justSaved?: boolean;
   syncStatus?: RosterSyncStatus;
   syncError?: string | null;
+  onRetrySync?: () => void;
 };
 
 export function SavedCharactersPanel({
@@ -48,6 +49,7 @@ export function SavedCharactersPanel({
   justSaved = false,
   syncStatus = 'idle',
   syncError = null,
+  onRetrySync,
 }: SavedCharactersPanelProps) {
   const setQuick = useAvatarStore((s) => s.setQuick);
   const storedConfig = useAvatarStore((s) => s.config);
@@ -129,9 +131,20 @@ export function SavedCharactersPanel({
           </p>
         ) : null}
         {syncStatus === 'error' && syncError ? (
-          <p className="rounded-lg border-[2px] border-[var(--poly-coral-deep)] bg-[var(--poly-coral)]/10 px-3 py-2 text-xs font-bold text-[var(--poly-coral-deep)]">
-            {syncError}
-          </p>
+          <div className="flex flex-col gap-2 rounded-lg border-[2px] border-[var(--poly-coral-deep)] bg-[var(--poly-coral)]/10 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs font-bold text-[var(--poly-coral-deep)]">
+              {syncError}
+            </p>
+            {onRetrySync ? (
+              <button
+                type="button"
+                onClick={onRetrySync}
+                className="inline-flex shrink-0 items-center justify-center rounded-lg border-[2px] border-[var(--poly-ink)] bg-[var(--poly-banana)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-[var(--poly-ink)]"
+              >
+                Retry sync
+              </button>
+            ) : null}
+          </div>
         ) : null}
 
         <div className="flex flex-col gap-2 sm:flex-row">

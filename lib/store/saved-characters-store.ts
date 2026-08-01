@@ -1,9 +1,9 @@
-'use client';
+'use client'
 
-import { create } from 'zustand';
-import { createJSONStorage, persist } from 'zustand/middleware';
-import { useAvatarStore } from '@/lib/store/avatar-store';
-import type { AvatarConfig } from '@/lib/avatar/types';
+import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
+import { useAvatarStore } from '@/lib/store/avatar-store'
+import type { AvatarConfig } from '@/lib/avatar/types'
 import {
   characterDtoToSavedCharacter,
   cleanCharacterName,
@@ -12,37 +12,40 @@ import {
   sanitizeSavedCharacters,
   type CharacterDto,
   type SavedCharacter,
-} from '@/lib/characters/types';
+} from '@/lib/characters/types'
 
-export type { SavedCharacter } from '@/lib/characters/types';
+export type { SavedCharacter } from '@/lib/characters/types'
 export {
   MAX_SAVED_CHARACTERS,
   sanitizeSavedCharacters,
-} from '@/lib/characters/types';
+} from '@/lib/characters/types'
 
-export type RosterSyncStatus = 'idle' | 'syncing' | 'synced' | 'error';
+export type RosterSyncStatus = 'idle' | 'syncing' | 'synced' | 'error'
 
 type SavedCharactersState = {
-  savedCharacters: SavedCharacter[];
-  syncedUserId: string | null;
-  syncStatus: RosterSyncStatus;
-  syncError: string | null;
-  saveCurrentAsNew: (name?: string, config?: AvatarConfig) => string;
-  updateSlot: (id: string, config: AvatarConfig, name?: string) => void;
-  loadSlot: (id: string) => void;
-  renameSlot: (id: string, name: string) => void;
-  deleteSlot: (id: string) => void;
-  setCloudRoster: (userId: string, characters: CharacterDto[]) => void;
-  clearCloudRoster: () => void;
-  replaceSlot: (id: string, character: CharacterDto) => void;
+  savedCharacters: SavedCharacter[]
+  syncedUserId: string | null
+  syncStatus: RosterSyncStatus
+  syncError: string | null
+  /** Bumped by requestSync() so CharacterRosterSync can retry after errors. */
+  syncGeneration: number
+  saveCurrentAsNew: (name?: string, config?: AvatarConfig) => string
+  updateSlot: (id: string, config: AvatarConfig, name?: string) => void
+  loadSlot: (id: string) => void
+  renameSlot: (id: string, name: string) => void
+  deleteSlot: (id: string) => void
+  setCloudRoster: (userId: string, characters: CharacterDto[]) => void
+  clearCloudRoster: () => void
+  replaceSlot: (id: string, character: CharacterDto) => void
   setSyncState: (state: {
-    status: RosterSyncStatus;
-    error?: string | null;
-  }) => void;
-};
+    status: RosterSyncStatus
+    error?: string | null
+  }) => void
+  requestSync: () => void
+}
 
 function createId(): string {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
 function ssrSafeStorage() {
@@ -52,10 +55,16 @@ function ssrSafeStorage() {
         getItem: () => null,
         setItem: () => {},
         removeItem: () => {},
-      };
+      }
     }
-    return localStorage;
-  });
+    return localStorage
+  })
+}
+
+function keepNewest(characters: SavedCharacter[]): SavedCharacter[] {
+  return [...characters]
+    .sort((left, right) => right.savedAt - left.savedAt)
+    .slice(0, MAX_SAVED_CHARACTERS)
 }
 
 export const useSavedCharactersStore = create<SavedCharactersState>()(
@@ -65,15 +74,16 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
       syncedUserId: null,
       syncStatus: 'idle',
       syncError: null,
+      syncGeneration: 0,
 
       saveCurrentAsNew: (name, config) => {
-        const source = config ?? useAvatarStore.getState().config;
-        const cloned = cloneConfig(source);
-        const id = createId();
+        const source = config ?? useAvatarStore.getState().config
+        const cloned = cloneConfig(source)
+        const id = createId()
         const resolvedName =
-          name?.trim() || cloned.quick.name?.trim() || 'Unnamed build';
+          name?.trim() || cloned.quick.name?.trim() || 'Unnamed build'
         const cleanName =
-          cleanCharacterName(resolvedName) ?? 'Unnamed build';
+          cleanCharacterName(resolvedName) ?? 'Unnamed build'
         const entry: SavedCharacter = {
           id,
           sourceKey: id,
@@ -83,23 +93,20 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
             ...cloned,
             quick: { ...cloned.quick, name: cleanName },
           },
-        };
+        }
         set({
-          savedCharacters: [entry, ...get().savedCharacters].slice(
-            0,
-            MAX_SAVED_CHARACTERS,
-          ),
-        });
-        return id;
+          savedCharacters: keepNewest([entry, ...get().savedCharacters]),
+        })
+        return id
       },
 
       updateSlot: (id, config, name) => {
-        const cloned = cloneConfig(config);
+        const cloned = cloneConfig(config)
         set({
           savedCharacters: get().savedCharacters.map((slot) => {
-            if (slot.id !== id) return slot;
-            const cleanName = cleanCharacterName(name);
-            const resolvedName = cleanName ?? slot.name;
+            if (slot.id !== id) return slot
+            const cleanName = cleanCharacterName(name)
+            const resolvedName = cleanName ?? slot.name
             return {
               ...slot,
               name: resolvedName,
@@ -108,20 +115,20 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
                 quick: { ...cloned.quick, name: resolvedName },
               },
               savedAt: Date.now(),
-            };
+            }
           }),
-        });
+        })
       },
 
       loadSlot: (id) => {
-        const slot = get().savedCharacters.find((character) => character.id === id);
-        if (!slot) return;
-        useAvatarStore.getState().setConfig(cloneConfig(slot.config));
+        const slot = get().savedCharacters.find((character) => character.id === id)
+        if (!slot) return
+        useAvatarStore.getState().setConfig(cloneConfig(slot.config))
       },
 
       renameSlot: (id, name) => {
-        const trimmed = cleanCharacterName(name);
-        if (!trimmed) return;
+        const trimmed = cleanCharacterName(name)
+        if (!trimmed) return
         set({
           savedCharacters: get().savedCharacters.map((slot) =>
             slot.id === id
@@ -136,7 +143,7 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
                 }
               : slot,
           ),
-        });
+        })
       },
 
       deleteSlot: (id) => {
@@ -144,42 +151,50 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
           savedCharacters: get().savedCharacters.filter(
             (slot) => slot.id !== id,
           ),
-        });
+        })
       },
 
       setCloudRoster: (userId, characters) => {
         const savedCharacters = sanitizeSavedCharacters(
           characters.map(characterDtoToSavedCharacter),
-        );
+        )
         set({
           savedCharacters,
           syncedUserId: userId,
           syncStatus: 'synced',
           syncError: null,
-        });
+        })
       },
 
       clearCloudRoster: () => {
-        if (!get().syncedUserId) return;
+        if (!get().syncedUserId) return
         set({
           savedCharacters: [],
           syncedUserId: null,
           syncStatus: 'idle',
           syncError: null,
-        });
+        })
       },
 
       replaceSlot: (id, character) => {
-        const replacement = characterDtoToSavedCharacter(character);
+        const replacement = characterDtoToSavedCharacter(character)
         set({
           savedCharacters: get().savedCharacters.map((slot) =>
             slot.id === id ? replacement : slot,
           ),
-        });
+        })
       },
 
       setSyncState: ({ status, error = null }) => {
-        set({ syncStatus: status, syncError: error });
+        set({ syncStatus: status, syncError: error })
+      },
+
+      requestSync: () => {
+        set((state) => ({
+          syncStatus: 'idle',
+          syncError: null,
+          syncGeneration: state.syncGeneration + 1,
+        }))
       },
     }),
     {
@@ -191,9 +206,9 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
       }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<{
-          savedCharacters: unknown;
-          syncedUserId: unknown;
-        }>;
+          savedCharacters: unknown
+          syncedUserId: unknown
+        }>
         return {
           ...current,
           savedCharacters: sanitizeSavedCharacters(p.savedCharacters),
@@ -201,8 +216,8 @@ export const useSavedCharactersStore = create<SavedCharactersState>()(
             typeof p.syncedUserId === 'string' && p.syncedUserId.trim()
               ? p.syncedUserId
               : null,
-        };
+        }
       },
     },
   ),
-);
+)

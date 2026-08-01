@@ -98,7 +98,7 @@ export function CharacterCreator({
   const savedCharacters = useSavedCharactersStore((s) => s.savedCharacters);
   const syncStatus = useSavedCharactersStore((s) => s.syncStatus);
   const syncError = useSavedCharactersStore((s) => s.syncError);
-  const { saveAsNew, update, rename, remove } = useCharacterActions();
+  const { saveAsNew, update, rename, remove, requestSync } = useCharacterActions();
 
   /** Single source of truth for “which roster build am I editing?” */
   const [activeSlotId, setActiveSlotId] = useState<string | null>(editingSlotId);
@@ -457,6 +457,7 @@ export function CharacterCreator({
             justSaved={justSaved}
             syncStatus={syncStatus}
             syncError={syncError}
+            onRetrySync={requestSync}
           />
 
           {saveError ? (

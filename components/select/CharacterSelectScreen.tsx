@@ -30,7 +30,7 @@ export function CharacterSelectScreen({ brief = false }: CharacterSelectScreenPr
   const router = useRouter();
   const savedCharacters = useSavedCharactersStore((s) => s.savedCharacters);
   const loadSlot = useSavedCharactersStore((s) => s.loadSlot);
-  const { rename, remove, syncStatus, syncError } = useCharacterActions();
+  const { rename, remove, syncStatus, syncError, requestSync } = useCharacterActions();
 
   const [hydrated, setHydrated] = useState(false);
   const [selectedIdState, setSelectedId] = useState<string | null>(null);
@@ -214,9 +214,18 @@ export function CharacterSelectScreen({ brief = false }: CharacterSelectScreenPr
           </p>
         ) : null}
         {syncStatus === 'error' && syncError ? (
-          <p className="rounded-xl border-[3px] border-[var(--poly-coral-deep)] bg-[var(--poly-coral)]/10 px-3 py-2 text-xs font-bold text-[var(--poly-coral-deep)]">
-            {syncError}
-          </p>
+          <div className="flex flex-col gap-2 rounded-xl border-[3px] border-[var(--poly-coral-deep)] bg-[var(--poly-coral)]/10 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs font-bold text-[var(--poly-coral-deep)]">
+              {syncError}
+            </p>
+            <button
+              type="button"
+              onClick={() => requestSync()}
+              className="inline-flex shrink-0 items-center justify-center rounded-lg border-[2px] border-[var(--poly-ink)] bg-[var(--poly-banana)] px-3 py-1 text-xs font-extrabold uppercase tracking-wide text-[var(--poly-ink)]"
+            >
+              Retry sync
+            </button>
+          </div>
         ) : null}
         {actionError ? (
           <p role="alert" className="rounded-xl border-[3px] border-[var(--poly-coral-deep)] bg-[var(--poly-coral)]/10 px-3 py-2 text-xs font-bold text-[var(--poly-coral-deep)]">

@@ -7,6 +7,13 @@ import {
 export const MAX_SAVED_CHARACTERS = 128;
 export const CHARACTER_SOURCE_KEY_MAX_LENGTH = 128;
 
+export class CharacterConflictError extends Error {
+  constructor() {
+    super('A character with this identity already exists.');
+    this.name = 'CharacterConflictError';
+  }
+}
+
 export type CharacterDto = {
   id: string;
   sourceKey: string;
