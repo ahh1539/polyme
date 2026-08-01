@@ -23,6 +23,7 @@ import { AudioManager } from '@/lib/audio/manager'
 import { getArena } from '@/lib/arenas'
 import { useAvatarStore } from '@/lib/store/avatar-store'
 import { useBattleStore } from '@/lib/store/battle-store'
+import { useSettingsUiStore } from '@/lib/store/settings-ui-store'
 
 const TICKS_PER_SEC = 12
 
@@ -53,9 +54,49 @@ export default function BattlePage() {
   }, [speed])
   const [paused, setPaused] = useState(false)
   const pausedRef = useRef(false)
+  const pausedBySettingsRef = useRef(false)
+  const settingsOpen = useSettingsUiStore((state) => state.open)
+  const keys = useRef(emptyKeys())
   useEffect(() => {
     pausedRef.current = paused
   }, [paused])
+
+  // Settings modal freezes the sim while open, then resumes if it was the pause cause.
+  useEffect(() => {
+    if (settingsOpen) {
+      if (!pausedRef.current) {
+        pausedBySettingsRef.current = true
+        keys.current = emptyKeys()
+        pausedRef.current = true
+        setPaused(true)
+      }
+      return
+    }
+
+    if (pausedBySettingsRef.current) {
+      pausedBySettingsRef.current = false
+      pausedRef.current = false
+      setPaused(false)
+    }
+  }, [settingsOpen])
+
+  // Escape toggles pause (battle stays mounted). Settings owns Esc while open.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.repeat) return
+      if (useSettingsUiStore.getState().open) return
+      e.preventDefault()
+      setPaused((p) => {
+        const next = !p
+        pausedRef.current = next
+        pausedBySettingsRef.current = false
+        if (next) keys.current = emptyKeys()
+        return next
+      })
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const [playbackTick, setPlaybackTick] = useState(0)
   const playbackTickRef = useRef(0)
   const [livingPlayer, setLivingPlayer] = useState(0)
@@ -79,7 +120,6 @@ export default function BattlePage() {
 
   const liveRef = useRef<LiveBattle | null>(null)
   const eventCursor = useRef(0)
-  const keys = useRef(emptyKeys())
   const finished = useRef(false)
 
   const meshParams = useMemo(
@@ -206,22 +246,6 @@ export default function BattlePage() {
     avatar,
     router,
   ])
-
-  // Escape toggles pause (battle stays mounted)
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.repeat) return
-      e.preventDefault()
-      setPaused((p) => {
-        const next = !p
-        pausedRef.current = next
-        if (next) keys.current = emptyKeys()
-        return next
-      })
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [])
 
   // Auto playback clock
   useEffect(() => {
@@ -458,11 +482,13 @@ export default function BattlePage() {
 
   const pause = () => {
     keys.current = emptyKeys()
+    pausedBySettingsRef.current = false
     pausedRef.current = true
     setPaused(true)
   }
 
   const resume = () => {
+    pausedBySettingsRef.current = false
     pausedRef.current = false
     setPaused(false)
   }
@@ -584,7 +610,7 @@ export default function BattlePage() {
         }
       />
       <BattlePauseOverlay
-        open={paused}
+        open={paused && !settingsOpen}
         onResume={resume}
         onQuit={quitToSetup}
       />

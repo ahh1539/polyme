@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useAuth } from './AuthProvider';
+import { PolyMark } from '@/components/brand/PolyMark';
 
 export function SignInPrompt({
   heading = 'Save your PolyMe everywhere',
@@ -36,11 +37,8 @@ export function SignInPrompt({
       }`}
     >
       <div className="flex items-start gap-3">
-        <span
-          aria-hidden
-          className="grid size-10 shrink-0 place-items-center rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] text-lg shadow-[2px_2px_0_var(--poly-ink)]"
-        >
-          ✦
+        <span className="grid size-10 shrink-0 place-items-center rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] shadow-[2px_2px_0_var(--poly-ink)]">
+          <PolyMark size={30} />
         </span>
         <div className="min-w-0">
           <h3 className="font-display text-lg font-bold text-[var(--poly-ink)]">

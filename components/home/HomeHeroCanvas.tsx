@@ -201,6 +201,7 @@ function ClashStage({ figs }: { figs: ShowcaseFig[] }) {
   const army = useRef<Group>(null);
   const goose = useRef<Group>(null);
   const gorilla = useRef<Group>(null);
+  const bear = useRef<Group>(null);
   const t = useRef(0);
 
   useFrame((_, dt) => {
@@ -219,6 +220,10 @@ function ClashStage({ figs }: { figs: ShowcaseFig[] }) {
     if (gorilla.current) {
       gorilla.current.position.y = Math.sin(time * 1.1 + 1) * 0.03;
       gorilla.current.rotation.y = 0.9 + Math.sin(time * 0.5) * 0.08;
+    }
+    if (bear.current) {
+      bear.current.position.y = Math.sin(time * 0.85 + 0.6) * 0.025;
+      bear.current.rotation.y = -0.45 + Math.sin(time * 0.42) * 0.06;
     }
   });
 
@@ -269,6 +274,10 @@ function ClashStage({ figs }: { figs: ShowcaseFig[] }) {
 
       <group ref={gorilla} position={[-2.15, 0, -1.1]} scale={0.95}>
         <VoxelEnemyMesh kind="gorilla" castShadow />
+      </group>
+
+      <group ref={bear} position={[2.15, 0, -1.35]} scale={0.88}>
+        <VoxelEnemyMesh kind="bear" castShadow />
       </group>
 
       <ContactShadows

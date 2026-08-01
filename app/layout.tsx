@@ -3,6 +3,7 @@ import { Fredoka, Nunito } from 'next/font/google';
 import { AudioProvider } from '@/components/audio/AudioProvider';
 import { AppProviders } from '@/components/providers/AppProviders';
 import { SettingsEntry } from '@/components/settings/SettingsEntry';
+import { SettingsModal } from '@/components/settings/SettingsModal';
 import './globals.css';
 
 const fredoka = Fredoka({
@@ -18,8 +19,13 @@ const nunito = Nunito({
 });
 
 export const metadata: Metadata = {
-  title: 'PolyMe',
+  title: {
+    default: 'PolyMe',
+    template: '%s · PolyMe',
+  },
+  applicationName: 'PolyMe',
   description: 'Build your blocky self. Break reality.',
+  manifest: '/manifest.webmanifest',
 };
 
 export default function RootLayout({
@@ -37,6 +43,7 @@ export default function RootLayout({
           <AudioProvider>
             {children}
             <SettingsEntry />
+            <SettingsModal />
           </AudioProvider>
         </AppProviders>
       </body>

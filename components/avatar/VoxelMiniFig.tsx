@@ -563,49 +563,49 @@ function HairBlocks({
             castShadow={castShadow}
           />
           <HairBlock
-            position={[headS * 0.48, top - headS * 0.06, headS * 0.16]}
-            size={[headS * 0.22, headS * 0.24, headS * 0.24]}
+            position={[0, top - headS * 0.06, -headS * 0.48]}
+            size={[headS * 0.24, headS * 0.24, headS * 0.22]}
             color={color}
             shadeAmount={4}
             castShadow={castShadow}
           />
           <HairBlock
-            position={[headS * 0.82, top + headS * 0.05, headS * 0.16]}
-            size={[headS * 0.42, headS * 0.22, headS * 0.38]}
+            position={[0, top + headS * 0.05, -headS * 0.82]}
+            size={[headS * 0.38, headS * 0.22, headS * 0.42]}
             color={color}
             shadeAmount={12}
             castShadow={castShadow}
           />
           <HairPuff
-            position={[headS * 0.86, top - headS * 0.02, headS * 0.16]}
-            size={[headS * 0.4, headS * 0.34, headS * 0.36]}
+            position={[0, top - headS * 0.02, -headS * 0.86]}
+            size={[headS * 0.36, headS * 0.34, headS * 0.4]}
             color={color}
             shadeAmount={4}
             castShadow={castShadow}
           />
           <HairBlock
-            position={[headS * 0.86, top - headS * 0.16, headS * 0.28]}
+            position={[0, top - headS * 0.16, -headS * 0.86]}
             size={[headS * 0.34, headS * 0.1, headS * 0.14]}
             color={color}
             shadeAmount={45}
             castShadow={castShadow}
           />
           <HairBlock
-            position={[headS * 0.94, top - headS * 0.3, headS * 0.16]}
-            size={[headS * 0.34, headS * 0.42, headS * 0.26]}
+            position={[0, top - headS * 0.3, -headS * 0.94]}
+            size={[headS * 0.26, headS * 0.42, headS * 0.34]}
             color={color}
             castShadow={castShadow}
           />
           <HairBlock
-            position={[headS * 1.02, top - headS * 0.6, headS * 0.16]}
-            size={[headS * 0.3, headS * 0.38, headS * 0.23]}
+            position={[0, top - headS * 0.6, -headS * 1.02]}
+            size={[headS * 0.23, headS * 0.38, headS * 0.3]}
             color={color}
             shadeAmount={-8}
             castShadow={castShadow}
           />
           <HairBlock
-            position={[headS * 1.1, top - headS * 0.86, headS * 0.16]}
-            size={[headS * 0.24, headS * 0.28, headS * 0.2]}
+            position={[0, top - headS * 0.86, -headS * 1.1]}
+            size={[headS * 0.2, headS * 0.28, headS * 0.24]}
             color={color}
             shadeAmount={8}
             castShadow={castShadow}

@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="title">
+  <title id="title">PolyMe block avatar mark</title>
+  <rect width="64" height="64" rx="14" fill="#ffd84d"/>
+  <rect x="3" y="3" width="58" height="58" rx="11" fill="#ff6b5b" stroke="#1c2430" stroke-width="4"/>
+
+  <!-- Ponytail tucked behind the head. -->
+  <path fill="#1c2430" d="M46 15h8v7h5v9h-6v9h-7z"/>
+
+  <!-- Blocky avatar silhouette. -->
+  <path fill="#1c2430" d="M14 18v-6h7V8h22v4h7v6z"/>
+  <path fill="#f1d5bb" stroke="#1c2430" stroke-width="3" d="M16 18h32v28H16z"/>
+  <path fill="#1c2430" d="M19 13h28v7H19z"/>
+  <path fill="#1c2430" d="M22 28h6v6h-6zM36 28h6v6h-6z"/>
+  <path fill="#e84a3a" d="M29 38h6v3h-6z"/>
+
+  <!-- Terracotta shirt and square shoulders. -->
+  <path fill="#b85540" stroke="#1c2430" stroke-width="3" d="M14 45h36v14H14z"/>
+  <path fill="#c7664e" d="M8 45h8v10H8zM48 45h8v10h-8z"/>
+  <path fill="#f1d5bb" d="M18 49h5v10h-5zM41 49h5v10h-5z"/>
+</svg>

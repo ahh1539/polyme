@@ -17,6 +17,7 @@ import {
   resolveAdvanced,
   type AvatarConfig,
 } from '@/lib/avatar';
+import { createUniqueRandomizedName } from '@/lib/avatar/names';
 import { useAvatarStore } from '@/lib/store/avatar-store';
 import { useSavedCharactersStore } from '@/lib/store/saved-characters-store';
 import { useCharacterActions } from '@/components/characters/useCharacterActions';
@@ -91,6 +92,7 @@ export function CharacterCreator({
   editingSlotId = null,
 }: CharacterCreatorProps) {
   const randomize = useAvatarStore((s) => s.randomize);
+  const setQuick = useAvatarStore((s) => s.setQuick);
   const setConfig = useAvatarStore((s) => s.setConfig);
   const storedName = useAvatarStore((s) => s.config.quick.name) ?? 'PolyMe';
   const config = useAvatarStore((s) => s.config);
@@ -117,6 +119,7 @@ export function CharacterCreator({
   const [isGenerating, setIsGenerating] = useState(false);
   const [forgeError, setForgeError] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const randomizedNames = useRef(new Set<string>());
   const abortRef = useRef<AbortController | null>(null);
   const generatingRef = useRef(false);
   const requestIdRef = useRef(0);
@@ -319,8 +322,21 @@ export function CharacterCreator({
     clearPendingDraft();
     setActiveSlotId(null);
     setJustSaved(false);
+    const previousName = useAvatarStore.getState().config.quick.name;
     randomize();
-  }, [cancelForgeRequest, clearPendingDraft, randomize]);
+    const randomizedConfig = useAvatarStore.getState().config;
+    const usedNames = new Set([
+      ...randomizedNames.current,
+      previousName ?? '',
+      ...savedCharacters.map((character) => character.name),
+    ]);
+    const uniqueName = createUniqueRandomizedName(
+      randomizedConfig.quick.name,
+      usedNames,
+    );
+    randomizedNames.current.add(uniqueName);
+    setQuick({ name: uniqueName });
+  }, [cancelForgeRequest, clearPendingDraft, randomize, savedCharacters, setQuick]);
 
   const handleContinue = useCallback(() => {
     commitWorkingConfig();

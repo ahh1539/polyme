@@ -10,7 +10,7 @@ type SoundSettingsProps = {
 }
 
 /**
- * Shared mute + music/SFX sliders. Used by /settings and battle pause overlay.
+ * Shared mute + music/SFX sliders. Used by settings modal and battle pause overlay.
  */
 export function SoundSettings({
   className = '',

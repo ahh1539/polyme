@@ -1,5 +1,6 @@
 import { HomeCTAs } from '@/components/home/HomeCTAs';
 import { HomeHeroCanvas } from '@/components/home/HomeHeroCanvas';
+import { PolyMark } from '@/components/brand/PolyMark';
 
 export default function Home() {
   return (
@@ -31,13 +32,23 @@ export default function Home() {
       />
       <div
         aria-hidden
-        className="poly-float pointer-events-none absolute right-[6%] top-[12%] z-[2] h-11 w-11 rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] shadow-[4px_4px_0_var(--poly-ink)] sm:h-14 sm:w-14"
+        className="poly-float pointer-events-none absolute right-[14%] top-[28%] z-[2] h-11 w-11 rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] shadow-[4px_4px_0_var(--poly-ink)] sm:h-14 sm:w-14"
         style={{ animationDelay: '0.45s' }}
       />
 
       {/* Hero copy — brand first, one job */}
       <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-end px-6 pb-14 pt-24 sm:justify-center sm:px-10 sm:pb-16 sm:pt-16 lg:justify-center">
         <div className="max-w-xl lg:max-w-[28rem]">
+          <div className="poly-fade-up mb-5 flex items-center gap-3">
+            <PolyMark
+              size={48}
+              alt="PolyMe"
+              className="rounded-2xl border-[3px] border-[var(--poly-ink)] shadow-[3px_3px_0_var(--poly-ink)]"
+            />
+            <span className="text-xs font-black uppercase tracking-[0.2em] text-[var(--poly-ink-muted)]">
+              Block identity forge
+            </span>
+          </div>
           <h1 className="poly-fade-up font-display text-[clamp(4rem,15vw,7.5rem)] font-bold leading-[0.86] tracking-tight text-[var(--poly-ink)] drop-shadow-[5px_5px_0_rgba(255,216,77,0.9)]">
             PolyMe
           </h1>
@@ -45,8 +56,8 @@ export default function Home() {
             className="poly-fade-up mt-5 max-w-md text-lg font-bold leading-snug text-[var(--poly-ink-muted)] sm:text-xl"
             style={{ animationDelay: '0.12s' }}
           >
-            Build your blocky self, clone an army, and fight geese, gorillas,
-            and Black Friday doors.
+            Build your blocky self, clone an army, and fight geese, bears,
+            gorillas, and Black Friday doors.
           </p>
           <div
             className="poly-fade-up mt-8"
@@ -63,7 +74,7 @@ export default function Home() {
           {[
             { step: '01', label: 'Sculpt you', detail: 'Height, hair, chaos traits' },
             { step: '02', label: 'Clone yourself', detail: '1 to 80 of your army' },
-            { step: '03', label: 'Pick a fight', detail: 'Geese. Gorillas. Doors.' },
+            { step: '03', label: 'Pick a fight', detail: 'Geese. Bears. Doors.' },
           ].map((item, i) => (
             <div
               key={item.step}

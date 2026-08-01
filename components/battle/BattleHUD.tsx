@@ -78,7 +78,7 @@ export function BattleHUD({
           ) : null}
         </div>
 
-        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+        <div className="pointer-events-auto mr-14 flex flex-wrap items-center gap-2 sm:mr-16">
           <div className="flex overflow-hidden rounded-lg bg-black/55 text-sm text-white backdrop-blur-sm">
             {[0.5, 1, 2, 4].map((s) => (
               <button
