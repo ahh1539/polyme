@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { computeMeLO } from '@/lib/avatar/melo'
-import { launchBattle } from '@/lib/battle/launch'
+import { canReplayBattle, launchBattle } from '@/lib/battle/launch'
 import { getScenario } from '@/lib/scenarios'
 import { useAvatarStore } from '@/lib/store/avatar-store'
 import { useBattleStore } from '@/lib/store/battle-store'
@@ -35,6 +35,7 @@ export function ResultsScoreboard({
   const storeResult = useBattleStore((s) => s.lastResult)
   const cloneCount = useBattleStore((s) => s.cloneCount)
   const scenarioId = useBattleStore((s) => s.scenarioId)
+  const battleMode = useBattleStore((s) => s.battleMode)
   const config = useAvatarStore((s) => s.config)
 
   const result = resultProp ?? storeResult
@@ -55,10 +56,12 @@ export function ResultsScoreboard({
         ? 'Clones carried. Barely. Or gloriously.'
         : 'The opposition ate well today.'
 
-  const onRematch = () => {
+  const launchFromResults = (reuseSeed: boolean) => {
     AudioManager.unlock()
     AudioManager.playSfx('uiClick')
-    const launched = launchBattle({ reuseSeed: true })
+    const launched = reuseSeed
+      ? launchBattle({ reuseSeed: true })
+      : launchBattle()
     if (launched.ok) router.push('/battle')
     else router.push('/setup')
   }
@@ -170,11 +173,21 @@ export function ResultsScoreboard({
       <div className="mt-6 flex flex-wrap gap-2">
         <button
           type="button"
-          onClick={onRematch}
+          onClick={() => launchFromResults(false)}
           className="rounded-xl border-[3px] border-zinc-900 bg-[#06d6a0] px-4 py-2.5 text-sm font-black uppercase shadow-[3px_3px_0_#18181b] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
         >
           Rematch
         </button>
+        {canReplayBattle(battleMode) && (
+          <button
+            type="button"
+            onClick={() => launchFromResults(true)}
+            title="Replay this exact simulation"
+            className="rounded-xl border-[3px] border-zinc-900 bg-[#e8f6ff] px-4 py-2.5 text-sm font-black uppercase shadow-[3px_3px_0_#18181b] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+          >
+            Replay
+          </button>
+        )}
         <Link
           href="/setup"
           onClick={() => {

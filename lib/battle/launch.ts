@@ -5,22 +5,27 @@ import { runBattle } from '@/lib/sim'
 import type { BattleResult } from '@/lib/sim/types'
 import { CUSTOM_SCENARIO_ID } from '@/lib/scenarios'
 import { useAvatarStore } from '@/lib/store/avatar-store'
-import { useBattleStore } from '@/lib/store/battle-store'
+import { useBattleStore, type BattleMode } from '@/lib/store/battle-store'
 
 function freshSeed() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
 }
 
 export type LaunchBattleArgs = {
-  /** Keep existing seed when set (challenge / rematch). */
+  /** Keep existing seed when set (deterministic replay / challenge link). */
   reuseSeed?: boolean
   /** Override seed explicitly. */
   seed?: string
 }
 
+export function canReplayBattle(mode: BattleMode): boolean {
+  return mode === 'auto'
+}
+
 /**
- * Shared auto/hybrid battle start used by setup, rematch, and challenge links.
- * Auto: runs sim and stores lastResult. Hybrid: clears lastResult for live play.
+ * Shared auto/hybrid battle start used by setup, fresh rematches, deterministic
+ * replays, and challenge links. Auto runs the sim and stores lastResult; hybrid
+ * clears lastResult for live play.
  */
 export function launchBattle(args: LaunchBattleArgs = {}): {
   ok: true
