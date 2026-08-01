@@ -1223,14 +1223,22 @@ export function VoxelEnemyMesh({
         {blueprint.staticParts.map((p, i) => (
           <mesh key={`s${i}`} position={p.pos} castShadow={castShadow}>
             <boxGeometry args={p.size} />
-            <meshStandardMaterial color={p.color} />
+            <meshStandardMaterial
+              color={p.color}
+              roughness={p.roughness ?? 0.55}
+              metalness={p.metalness ?? 0}
+            />
           </mesh>
         ))}
         <group ref={leftLimb} position={blueprint.leftAnchor}>
           {blueprint.leftParts.map((p, i) => (
             <mesh key={`l${i}`} position={p.pos} castShadow={castShadow}>
               <boxGeometry args={p.size} />
-              <meshStandardMaterial color={p.color} />
+              <meshStandardMaterial
+                color={p.color}
+                roughness={p.roughness ?? 0.55}
+                metalness={p.metalness ?? 0}
+              />
             </mesh>
           ))}
         </group>
@@ -1238,7 +1246,11 @@ export function VoxelEnemyMesh({
           {blueprint.rightParts.map((p, i) => (
             <mesh key={`r${i}`} position={p.pos} castShadow={castShadow}>
               <boxGeometry args={p.size} />
-              <meshStandardMaterial color={p.color} />
+              <meshStandardMaterial
+                color={p.color}
+                roughness={p.roughness ?? 0.55}
+                metalness={p.metalness ?? 0}
+              />
             </mesh>
           ))}
         </group>
@@ -1251,7 +1263,38 @@ type Part = {
   pos: [number, number, number];
   size: [number, number, number];
   color: string;
+  roughness?: number;
+  metalness?: number;
 };
+
+/** Shared material presets for enemy parts — mirrors the player rig's per-role roughness tuning. */
+const FUR = { roughness: 0.6, metalness: 0 };
+const FABRIC = { roughness: 0.5, metalness: 0 };
+const RUBBER = { roughness: 0.75, metalness: 0 };
+const HARD_SHELL = { roughness: 0.45, metalness: 0 };
+/** No IBL in the battle arena — keep metalness modest so parts don't render flat/dark under analytic-only lighting. */
+const METAL_ACCENT = { roughness: 0.35, metalness: 0.25 };
+const EYE_GLOSS = { roughness: 0.28, metalness: 0 };
+
+/**
+ * Target raw standing height (world units, floor to topmost part) for
+ * enemyBody() blueprints. Enemies render with no scale prop anywhere
+ * (battle, setup preview, home hero), so these compare 1:1 against the
+ * battle-rendered player baseline: avg ~0.95, range ~0.87-1.04
+ * (CLONE_RENDER_SCALE 0.85 x unscaled VoxelMiniFig height ~1.02-1.22).
+ */
+export const ENEMY_TARGET_HEIGHT: Record<string, number> = {
+  toddler: 0.58,
+  suitcase: 0.64,
+  goose: 0.82,
+  athlete: 1.02,
+  bouncer: 1.14,
+  gorilla: 1.45,
+  escalator: 1.4,
+  bear: 1.69,
+  door: 2.28,
+};
+export const DEFAULT_ENEMY_HEIGHT = 1.08;
 
 type EnemyBlueprint = {
   animMode: EnemyAnimMode;
@@ -1265,26 +1308,40 @@ type EnemyBlueprint = {
 function enemyBody(kind: string): EnemyBlueprint {
   switch (kind) {
     case 'gorilla':
-      // Big brown body, long arms, small head
+      // Bulk over height: a lighter silverback chest patch and real brow/jaw
+      // detail sell "big and powerful" without towering over the door/bear.
+      // Arms hang static at the sides; the short legs do the walk-swing —
+      // keeps animMode: 'legs' unchanged (no battle-cadence side effects).
       return {
         animMode: 'legs',
         staticParts: [
-          { pos: [0, 0.62, 0.05], size: [0.95, 0.85, 0.72], color: '#5c3a21' },
-          { pos: [0, 0.28, 0.08], size: [0.7, 0.35, 0.55], color: '#4a2f18' },
-          { pos: [0, 1.18, 0.12], size: [0.42, 0.38, 0.42], color: '#6b4423' },
-          { pos: [0, 1.05, 0.32], size: [0.28, 0.18, 0.18], color: '#3d2814' },
-          { pos: [-0.18, 0.12, 0.05], size: [0.22, 0.22, 0.28], color: '#3d2814' },
-          { pos: [0.18, 0.12, 0.05], size: [0.22, 0.22, 0.28], color: '#3d2814' },
+          { pos: [0, 0.75, 0.02], size: [1.05, 0.85, 0.8], color: '#5c3a21', ...FUR },
+          { pos: [0, 0.35, 0.1], size: [0.68, 0.32, 0.58], color: '#4a2f18', ...FUR },
+          { pos: [0, 0.85, 0.38], size: [0.55, 0.42, 0.06], color: '#8a6a45', ...FUR },
+          { pos: [-0.58, 0.68, 0.05], size: [0.3, 0.72, 0.3], color: '#4a2f18', ...FUR },
+          { pos: [-0.58, 0.22, 0.14], size: [0.32, 0.22, 0.34], color: '#3d2814', ...FUR },
+          { pos: [0.58, 0.68, 0.05], size: [0.3, 0.72, 0.3], color: '#4a2f18', ...FUR },
+          { pos: [0.58, 0.22, 0.14], size: [0.32, 0.22, 0.34], color: '#3d2814', ...FUR },
+          { pos: [0, 1.26, 0.14], size: [0.46, 0.4, 0.44], color: '#6b4423', ...FUR },
+          { pos: [0, 1.42, 0.34], size: [0.36, 0.08, 0.1], color: '#4a2f18', ...FUR },
+          { pos: [-0.11, 1.34, 0.35], size: [0.07, 0.06, 0.03], color: '#e8d9b5', ...HARD_SHELL },
+          { pos: [-0.11, 1.34, 0.365], size: [0.03, 0.03, 0.015], color: '#1a1a1a', ...EYE_GLOSS },
+          { pos: [0.11, 1.34, 0.35], size: [0.07, 0.06, 0.03], color: '#e8d9b5', ...HARD_SHELL },
+          { pos: [0.11, 1.34, 0.365], size: [0.03, 0.03, 0.015], color: '#1a1a1a', ...EYE_GLOSS },
+          { pos: [0, 1.1, 0.38], size: [0.3, 0.16, 0.22], color: '#3d2814', ...FUR },
+          { pos: [0, 1.16, 0.47], size: [0.1, 0.05, 0.04], color: '#2a1a0d', ...FUR },
+          { pos: [-0.24, 1.3, 0.1], size: [0.08, 0.14, 0.08], color: '#5c3a21', ...FUR },
+          { pos: [0.24, 1.3, 0.1], size: [0.08, 0.14, 0.08], color: '#5c3a21', ...FUR },
         ],
-        leftAnchor: [-0.55, 0.7, 0],
-        rightAnchor: [0.55, 0.7, 0],
+        leftAnchor: [-0.2, 0.38, 0],
+        rightAnchor: [0.2, 0.38, 0],
         leftParts: [
-          { pos: [0, -0.35, 0.05], size: [0.32, 0.85, 0.32], color: '#4a2f18' },
-          { pos: [0, -0.78, 0.12], size: [0.34, 0.22, 0.34], color: '#3d2814' },
+          { pos: [0, -0.14, 0.02], size: [0.26, 0.32, 0.28], color: '#4a2f18', ...FUR },
+          { pos: [0, -0.32, 0.1], size: [0.28, 0.1, 0.3], color: '#3d2814', ...RUBBER },
         ],
         rightParts: [
-          { pos: [0, -0.35, 0.05], size: [0.32, 0.85, 0.32], color: '#4a2f18' },
-          { pos: [0, -0.78, 0.12], size: [0.34, 0.22, 0.34], color: '#3d2814' },
+          { pos: [0, -0.14, 0.02], size: [0.26, 0.32, 0.28], color: '#4a2f18', ...FUR },
+          { pos: [0, -0.32, 0.1], size: [0.28, 0.1, 0.3], color: '#3d2814', ...RUBBER },
         ],
       };
     case 'bear':
@@ -1294,89 +1351,101 @@ function enemyBody(kind: string): EnemyBlueprint {
         animMode: 'heavy',
         staticParts: [
           // Barrel and shoulder ruff
-          { pos: [0, 0.75, -0.06], size: [1.08, 0.76, 1.02], color: '#5a351f' },
-          { pos: [0, 0.84, 0.29], size: [0.92, 0.62, 0.66], color: '#754727' },
-          { pos: [0, 0.65, 0.48], size: [0.64, 0.38, 0.3], color: '#b87943' },
-          { pos: [0, 1.03, 0.31], size: [0.56, 0.42, 0.5], color: '#87502e' },
+          { pos: [0, 0.75, -0.06], size: [1.08, 0.76, 1.02], color: '#5a351f', ...FUR },
+          { pos: [0, 0.84, 0.29], size: [0.92, 0.62, 0.66], color: '#754727', ...FUR },
+          { pos: [0, 0.65, 0.48], size: [0.64, 0.38, 0.3], color: '#b87943', ...FUR },
+          { pos: [0, 1.03, 0.31], size: [0.56, 0.42, 0.5], color: '#87502e', ...FUR },
           // Head, cheeks, and broad muzzle
-          { pos: [0, 1.3, 0.5], size: [0.62, 0.54, 0.6], color: '#633a23' },
-          { pos: [-0.12, 1.16, 0.81], size: [0.23, 0.23, 0.28], color: '#bb7c48' },
-          { pos: [0.12, 1.16, 0.81], size: [0.23, 0.23, 0.28], color: '#bb7c48' },
-          { pos: [0, 1.18, 1.0], size: [0.16, 0.12, 0.12], color: '#25140f' },
-          { pos: [0, 1.08, 0.98], size: [0.1, 0.04, 0.04], color: '#3a1e15' },
+          { pos: [0, 1.3, 0.5], size: [0.62, 0.54, 0.6], color: '#633a23', ...FUR },
+          { pos: [-0.12, 1.16, 0.81], size: [0.23, 0.23, 0.28], color: '#bb7c48', ...FUR },
+          { pos: [0.12, 1.16, 0.81], size: [0.23, 0.23, 0.28], color: '#bb7c48', ...FUR },
+          { pos: [0, 1.18, 1.0], size: [0.16, 0.12, 0.12], color: '#25140f', ...EYE_GLOSS },
+          { pos: [0, 1.08, 0.98], size: [0.1, 0.04, 0.04], color: '#3a1e15', ...FUR },
           // Warm ears with inset centers
-          { pos: [-0.22, 1.58, 0.45], size: [0.22, 0.22, 0.2], color: '#704326' },
-          { pos: [0.22, 1.58, 0.45], size: [0.22, 0.22, 0.2], color: '#704326' },
-          { pos: [-0.22, 1.58, 0.56], size: [0.11, 0.11, 0.04], color: '#c17b55' },
-          { pos: [0.22, 1.58, 0.56], size: [0.11, 0.11, 0.04], color: '#c17b55' },
+          { pos: [-0.22, 1.58, 0.45], size: [0.22, 0.22, 0.2], color: '#704326', ...FUR },
+          { pos: [0.22, 1.58, 0.45], size: [0.22, 0.22, 0.2], color: '#704326', ...FUR },
+          { pos: [-0.22, 1.58, 0.56], size: [0.11, 0.11, 0.04], color: '#c17b55', ...FUR },
+          { pos: [0.22, 1.58, 0.56], size: [0.11, 0.11, 0.04], color: '#c17b55', ...FUR },
           // Eyes, brows, back highlight, and a little tail
-          { pos: [-0.17, 1.38, 0.79], size: [0.07, 0.07, 0.05], color: '#1c100c' },
-          { pos: [0.17, 1.38, 0.79], size: [0.07, 0.07, 0.05], color: '#1c100c' },
-          { pos: [-0.17, 1.41, 0.82], size: [0.025, 0.025, 0.015], color: '#fff1d0' },
-          { pos: [0.17, 1.41, 0.82], size: [0.025, 0.025, 0.015], color: '#fff1d0' },
-          { pos: [-0.17, 1.45, 0.79], size: [0.14, 0.05, 0.06], color: '#3a2115' },
-          { pos: [0.17, 1.45, 0.79], size: [0.14, 0.05, 0.06], color: '#3a2115' },
-          { pos: [0, 0.82, -0.58], size: [0.3, 0.3, 0.28], color: '#492a1a' },
+          { pos: [-0.17, 1.38, 0.79], size: [0.07, 0.07, 0.05], color: '#1c100c', ...EYE_GLOSS },
+          { pos: [0.17, 1.38, 0.79], size: [0.07, 0.07, 0.05], color: '#1c100c', ...EYE_GLOSS },
+          { pos: [-0.17, 1.41, 0.82], size: [0.025, 0.025, 0.015], color: '#fff1d0', ...EYE_GLOSS },
+          { pos: [0.17, 1.41, 0.82], size: [0.025, 0.025, 0.015], color: '#fff1d0', ...EYE_GLOSS },
+          { pos: [-0.17, 1.45, 0.79], size: [0.14, 0.05, 0.06], color: '#3a2115', ...FUR },
+          { pos: [0.17, 1.45, 0.79], size: [0.14, 0.05, 0.06], color: '#3a2115', ...FUR },
+          { pos: [0, 0.82, -0.58], size: [0.3, 0.3, 0.28], color: '#492a1a', ...FUR },
         ],
         leftAnchor: [-0.44, 0.48, 0],
         rightAnchor: [0.44, 0.48, 0],
         leftParts: [
           // Front leg
-          { pos: [0, -0.13, 0.31], size: [0.31, 0.42, 0.34], color: '#633a22' },
-          { pos: [0, -0.35, 0.34], size: [0.39, 0.17, 0.42], color: '#3f2518' },
-          { pos: [0, -0.43, 0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86' },
+          { pos: [0, -0.13, 0.31], size: [0.31, 0.42, 0.34], color: '#633a22', ...FUR },
+          { pos: [0, -0.35, 0.34], size: [0.39, 0.17, 0.42], color: '#3f2518', ...RUBBER },
+          { pos: [0, -0.43, 0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86', ...RUBBER },
           // Rear leg
-          { pos: [0, -0.14, -0.3], size: [0.35, 0.44, 0.38], color: '#6c4024' },
-          { pos: [0, -0.36, -0.33], size: [0.41, 0.17, 0.44], color: '#3f2518' },
-          { pos: [0, -0.44, -0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86' },
+          { pos: [0, -0.14, -0.3], size: [0.35, 0.44, 0.38], color: '#6c4024', ...FUR },
+          { pos: [0, -0.36, -0.33], size: [0.41, 0.17, 0.44], color: '#3f2518', ...RUBBER },
+          { pos: [0, -0.44, -0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86', ...RUBBER },
         ],
         rightParts: [
           // Front leg
-          { pos: [0, -0.13, 0.31], size: [0.31, 0.42, 0.34], color: '#633a22' },
-          { pos: [0, -0.35, 0.34], size: [0.39, 0.17, 0.42], color: '#3f2518' },
-          { pos: [0, -0.43, 0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86' },
+          { pos: [0, -0.13, 0.31], size: [0.31, 0.42, 0.34], color: '#633a22', ...FUR },
+          { pos: [0, -0.35, 0.34], size: [0.39, 0.17, 0.42], color: '#3f2518', ...RUBBER },
+          { pos: [0, -0.43, 0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86', ...RUBBER },
           // Rear leg
-          { pos: [0, -0.14, -0.3], size: [0.35, 0.44, 0.38], color: '#6c4024' },
-          { pos: [0, -0.36, -0.33], size: [0.41, 0.17, 0.44], color: '#3f2518' },
-          { pos: [0, -0.44, -0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86' },
+          { pos: [0, -0.14, -0.3], size: [0.35, 0.44, 0.38], color: '#6c4024', ...FUR },
+          { pos: [0, -0.36, -0.33], size: [0.41, 0.17, 0.44], color: '#3f2518', ...RUBBER },
+          { pos: [0, -0.44, -0.48], size: [0.24, 0.06, 0.09], color: '#dfbd86', ...RUBBER },
         ],
       };
     case 'goose':
-      // White body, long neck, orange beak — scary vibe
+      // Small but furious — hiss-forward posture, chaos-comedy not horror.
       return {
         animMode: 'hop',
         staticParts: [
-          { pos: [0, 0.38, -0.05], size: [0.42, 0.42, 0.62], color: '#f5f5f5' },
-          { pos: [0, 0.55, -0.28], size: [0.28, 0.22, 0.22], color: '#ececec' },
-          { pos: [0, 0.72, 0.22], size: [0.18, 0.55, 0.18], color: '#f8f8f8' },
-          { pos: [0, 1.05, 0.28], size: [0.28, 0.26, 0.28], color: '#ffffff' },
-          { pos: [-0.08, 1.08, 0.4], size: [0.06, 0.06, 0.04], color: '#1a1a1a' },
-          { pos: [0.08, 1.08, 0.4], size: [0.06, 0.06, 0.04], color: '#1a1a1a' },
-          { pos: [0, 1.0, 0.48], size: [0.14, 0.1, 0.28], color: '#f4a261' },
-          { pos: [0, 0.95, 0.62], size: [0.08, 0.06, 0.1], color: '#e76f51' },
+          { pos: [0, 0.3, -0.03], size: [0.36, 0.34, 0.5], color: '#f5f5f5', ...FUR },
+          { pos: [0, 0.28, -0.28], size: [0.14, 0.12, 0.14], color: '#ececec', ...FUR },
+          { pos: [-0.19, 0.32, -0.02], size: [0.08, 0.24, 0.34], color: '#e8e8e8', ...FUR },
+          { pos: [0.19, 0.32, -0.02], size: [0.08, 0.24, 0.34], color: '#e8e8e8', ...FUR },
+          { pos: [0, 0.46, 0.14], size: [0.16, 0.22, 0.16], color: '#f8f8f8', ...FUR },
+          { pos: [0, 0.62, 0.3], size: [0.15, 0.22, 0.15], color: '#f8f8f8', ...FUR },
+          { pos: [0, 0.72, 0.42], size: [0.22, 0.2, 0.22], color: '#ffffff', ...FUR },
+          { pos: [-0.06, 0.74, 0.51], size: [0.045, 0.045, 0.03], color: '#1a1a1a', ...EYE_GLOSS },
+          { pos: [0.06, 0.74, 0.51], size: [0.045, 0.045, 0.03], color: '#1a1a1a', ...EYE_GLOSS },
+          { pos: [0, 0.7, 0.56], size: [0.11, 0.07, 0.22], color: '#f4a261', ...HARD_SHELL },
+          { pos: [0, 0.655, 0.58], size: [0.09, 0.05, 0.18], color: '#e76f51', ...HARD_SHELL },
         ],
-        leftAnchor: [-0.12, 0.18, 0],
-        rightAnchor: [0.12, 0.18, 0],
+        leftAnchor: [-0.1, 0.13, 0],
+        rightAnchor: [0.1, 0.13, 0],
         leftParts: [
-          { pos: [0, 0, 0.02], size: [0.1, 0.22, 0.12], color: '#e9c46a' },
+          { pos: [0, 0, 0.02], size: [0.08, 0.16, 0.09], color: '#e9c46a', ...RUBBER },
+          { pos: [0, -0.09, 0.05], size: [0.12, 0.03, 0.14], color: '#d99a2b', ...RUBBER },
         ],
         rightParts: [
-          { pos: [0, 0, 0.02], size: [0.1, 0.22, 0.12], color: '#e9c46a' },
+          { pos: [0, 0, 0.02], size: [0.08, 0.16, 0.09], color: '#e9c46a', ...RUBBER },
+          { pos: [0, -0.09, 0.05], size: [0.12, 0.03, 0.14], color: '#d99a2b', ...RUBBER },
         ],
       };
     case 'door':
-      // Flat rectangular door + handle (Black Friday)
+      // Flat rectangular door + handle (Black Friday) — a sale sticker and
+      // battle-worn dents sell "trampled entrance," not just a plain slab.
       return {
         animMode: 'lurch',
         staticParts: [
-          { pos: [0, 1.15, 0], size: [1.15, 2.25, 0.16], color: '#5c4030' },
-          { pos: [0, 1.15, -0.02], size: [1.05, 2.1, 0.08], color: '#6b4f2a' },
-          { pos: [0, 2.22, 0], size: [1.2, 0.12, 0.2], color: '#3d2b1f' },
-          { pos: [0, 0.08, 0], size: [1.2, 0.12, 0.22], color: '#3d2b1f' },
-          { pos: [-0.52, 1.15, 0.02], size: [0.08, 2.1, 0.1], color: '#4a3728' },
-          { pos: [0.52, 1.15, 0.02], size: [0.08, 2.1, 0.1], color: '#4a3728' },
-          { pos: [0.38, 1.05, 0.14], size: [0.14, 0.14, 0.1], color: '#c9a227' },
-          { pos: [0.48, 1.05, 0.1], size: [0.08, 0.06, 0.18], color: '#b8860b' },
+          { pos: [0, 1.15, 0], size: [1.15, 2.25, 0.16], color: '#5c4030', ...HARD_SHELL },
+          { pos: [0, 1.15, -0.02], size: [1.05, 2.1, 0.08], color: '#6b4f2a', ...HARD_SHELL },
+          { pos: [0, 2.22, 0], size: [1.2, 0.12, 0.2], color: '#3d2b1f', ...HARD_SHELL },
+          { pos: [0, 0.08, 0], size: [1.2, 0.12, 0.22], color: '#3d2b1f', ...HARD_SHELL },
+          { pos: [-0.52, 1.15, 0.02], size: [0.08, 2.1, 0.1], color: '#4a3728', ...HARD_SHELL },
+          { pos: [0.52, 1.15, 0.02], size: [0.08, 2.1, 0.1], color: '#4a3728', ...HARD_SHELL },
+          { pos: [0.25, 0.6, 0.09], size: [0.16, 0.1, 0.015], color: '#4a3728', ...HARD_SHELL },
+          { pos: [-0.15, 1.8, 0.09], size: [0.12, 0.08, 0.015], color: '#4a3728', ...HARD_SHELL },
+          { pos: [-0.3, 1.5, 0.09], size: [0.24, 0.24, 0.02], color: '#ffd400', ...HARD_SHELL },
+          { pos: [-0.3, 1.5, 0.1], size: [0.13, 0.13, 0.01], color: '#e63946', ...HARD_SHELL },
+          { pos: [0.38, 1.35, 0.13], size: [0.1, 0.1, 0.08], color: '#2a2a2a', ...METAL_ACCENT },
+          { pos: [0.38, 1.35, 0.18], size: [0.03, 0.03, 0.02], color: '#0d0d0d', ...EYE_GLOSS },
+          { pos: [0.38, 1.05, 0.14], size: [0.14, 0.14, 0.1], color: '#c9a227', ...METAL_ACCENT },
+          { pos: [0.48, 1.05, 0.1], size: [0.08, 0.06, 0.18], color: '#b8860b', ...METAL_ACCENT },
         ],
         leftAnchor: [-0.4, 0.4, 0],
         rightAnchor: [0.4, 0.4, 0],
@@ -1384,44 +1453,57 @@ function enemyBody(kind: string): EnemyBlueprint {
         rightParts: [],
       };
     case 'athlete':
-      // Tall lanky + jersey-ish
+      // Lean, human-scale — the joke is that an ordinary jogger is in this
+      // fight at all, so it shouldn't tower like the rest of the roster.
       return {
         animMode: 'legs',
         staticParts: [
-          { pos: [0, 1.05, 0], size: [0.38, 0.85, 0.26], color: '#e63946' },
-          { pos: [0, 0.72, 0], size: [0.36, 0.2, 0.24], color: '#ffffff' },
-          { pos: [0, 1.55, 0], size: [0.3, 0.28, 0.28], color: '#e9c4a0' },
-          { pos: [0, 1.72, 0], size: [0.32, 0.1, 0.3], color: '#1d3557' },
-          { pos: [-0.08, 1.58, 0.15], size: [0.06, 0.06, 0.04], color: '#1a1a1a' },
-          { pos: [0.08, 1.58, 0.15], size: [0.06, 0.06, 0.04], color: '#1a1a1a' },
-          { pos: [-0.28, 1.1, 0], size: [0.11, 0.65, 0.11], color: '#e9c4a0' },
-          { pos: [0.28, 1.1, 0], size: [0.11, 0.65, 0.11], color: '#e9c4a0' },
+          { pos: [0, 0.69, 0], size: [0.22, 0.22, 0.15], color: '#e63946', ...FABRIC },
+          { pos: [0, 0.51, 0], size: [0.24, 0.14, 0.16], color: '#1d3557', ...FABRIC },
+          { pos: [0, 0.69, 0.085], size: [0.1, 0.11, 0.02], color: '#ffffff', ...FABRIC },
+          { pos: [0, 0.69, 0.1], size: [0.025, 0.08, 0.01], color: '#1d3557', ...FABRIC },
+          { pos: [0, 0.9, 0], size: [0.2, 0.2, 0.2], color: '#e9c4a0', ...FUR },
+          { pos: [0, 0.85, 0], size: [0.21, 0.035, 0.21], color: '#1d3557', ...FABRIC },
+          { pos: [-0.045, 0.895, 0.1], size: [0.04, 0.04, 0.03], color: '#1a1a1a', ...EYE_GLOSS },
+          { pos: [0.045, 0.895, 0.1], size: [0.04, 0.04, 0.03], color: '#1a1a1a', ...EYE_GLOSS },
+          { pos: [-0.155, 0.72, 0], size: [0.09, 0.2, 0.09], color: '#e9c4a0', ...FUR },
+          { pos: [-0.2, 0.6, 0.09], size: [0.08, 0.16, 0.08], color: '#e9c4a0', ...FUR },
+          { pos: [0.155, 0.72, 0], size: [0.09, 0.2, 0.09], color: '#e9c4a0', ...FUR },
+          { pos: [0.2, 0.6, 0.09], size: [0.08, 0.16, 0.08], color: '#e9c4a0', ...FUR },
         ],
-        leftAnchor: [-0.14, 0.52, 0],
-        rightAnchor: [0.14, 0.52, 0],
+        leftAnchor: [-0.14, 0.44, 0],
+        rightAnchor: [0.14, 0.44, 0],
         leftParts: [
-          { pos: [0, -0.22, 0], size: [0.12, 0.55, 0.12], color: '#1d3557' },
-          { pos: [0, -0.52, 0.04], size: [0.14, 0.1, 0.18], color: '#ffffff' },
+          { pos: [0, -0.15, 0], size: [0.12, 0.24, 0.13], color: '#e9c4a0', ...FUR },
+          { pos: [0, -0.37, 0.03], size: [0.14, 0.1, 0.18], color: '#1d3557', ...RUBBER },
         ],
         rightParts: [
-          { pos: [0, -0.22, 0], size: [0.12, 0.55, 0.12], color: '#1d3557' },
-          { pos: [0, -0.52, 0.04], size: [0.14, 0.1, 0.18], color: '#ffffff' },
+          { pos: [0, -0.15, 0], size: [0.12, 0.24, 0.13], color: '#e9c4a0', ...FUR },
+          { pos: [0, -0.37, 0.03], size: [0.14, 0.1, 0.18], color: '#1d3557', ...RUBBER },
         ],
       };
     case 'escalator':
-      // Mechanical wedge / steps
+      // Mechanical wedge / steps — hazard stripes and a motor housing sell
+      // "moving machinery," not just a gray ramp.
       return {
         animMode: 'lurch',
         staticParts: [
-          { pos: [0, 0.18, -0.55], size: [1.35, 0.28, 0.45], color: '#8a8a8a' },
-          { pos: [0, 0.42, -0.2], size: [1.35, 0.28, 0.45], color: '#777777' },
-          { pos: [0, 0.66, 0.15], size: [1.35, 0.28, 0.45], color: '#666666' },
-          { pos: [0, 0.9, 0.5], size: [1.35, 0.28, 0.45], color: '#555555' },
-          { pos: [-0.72, 0.65, 0], size: [0.1, 1.35, 1.5], color: '#333333' },
-          { pos: [0.72, 0.65, 0], size: [0.1, 1.35, 1.5], color: '#333333' },
-          { pos: [-0.72, 1.35, 0], size: [0.12, 0.1, 1.5], color: '#222222' },
-          { pos: [0.72, 1.35, 0], size: [0.12, 0.1, 1.5], color: '#222222' },
-          { pos: [0, 0.95, 0.72], size: [1.1, 0.08, 0.12], color: '#c1121f' },
+          { pos: [0, 0.18, -0.55], size: [1.35, 0.28, 0.45], color: '#8a8a8a', ...HARD_SHELL },
+          { pos: [0, 0.42, -0.2], size: [1.35, 0.28, 0.45], color: '#777777', ...HARD_SHELL },
+          { pos: [0, 0.66, 0.15], size: [1.35, 0.28, 0.45], color: '#666666', ...HARD_SHELL },
+          { pos: [0, 0.9, 0.5], size: [1.35, 0.28, 0.45], color: '#555555', ...HARD_SHELL },
+          { pos: [0, 0.335, -0.325], size: [1.3, 0.03, 0.06], color: '#ffd400', ...FABRIC },
+          { pos: [0, 0.575, 0.025], size: [1.3, 0.03, 0.06], color: '#ffd400', ...FABRIC },
+          { pos: [0, 0.815, 0.375], size: [1.3, 0.03, 0.06], color: '#ffd400', ...FABRIC },
+          { pos: [-0.72, 0.68, 0], size: [0.1, 1.35, 1.5], color: '#333333', ...HARD_SHELL },
+          { pos: [0.72, 0.68, 0], size: [0.1, 1.35, 1.5], color: '#333333', ...HARD_SHELL },
+          { pos: [-0.72, 1.36, 0], size: [0.12, 0.1, 1.5], color: '#222222', ...RUBBER },
+          { pos: [0.72, 1.36, 0], size: [0.12, 0.1, 1.5], color: '#222222', ...RUBBER },
+          { pos: [-0.72, 1.4, 0.7], size: [0.14, 0.08, 0.14], color: '#1a1a1a', ...RUBBER },
+          { pos: [0.72, 1.4, 0.7], size: [0.14, 0.08, 0.14], color: '#1a1a1a', ...RUBBER },
+          { pos: [0, 0.05, -0.75], size: [1.4, 0.12, 0.2], color: '#4a4a4a', ...HARD_SHELL },
+          { pos: [0, 0.95, 0.78], size: [1.15, 0.05, 0.08], color: '#9a9a9a', ...METAL_ACCENT },
+          { pos: [0, 0.95, 0.72], size: [1.1, 0.08, 0.12], color: '#c1121f', ...HARD_SHELL },
         ],
         leftAnchor: [0, 0.5, -0.3],
         rightAnchor: [0, 0.7, 0.3],
@@ -1429,86 +1511,102 @@ function enemyBody(kind: string): EnemyBlueprint {
         rightParts: [],
       };
     case 'bouncer':
-      // Wide tank, dark shades / jacket
+      // Human-scale but wide — the width, not the height, is what should
+      // read as "tank" next to the leaner athlete.
       return {
         animMode: 'legs',
         staticParts: [
-          { pos: [0, 0.95, 0], size: [0.85, 0.95, 0.48], color: '#141414' },
-          { pos: [0, 0.6, 0.05], size: [0.9, 0.35, 0.5], color: '#0d0d0d' },
-          { pos: [0, 1.55, 0], size: [0.38, 0.36, 0.34], color: '#c68642' },
-          { pos: [0, 1.6, 0.18], size: [0.36, 0.1, 0.08], color: '#0a0a0a' },
-          { pos: [0, 1.47, 0.2], size: [0.2, 0.08, 0.1], color: '#8b5a2b' },
-          { pos: [0, 1.78, 0], size: [0.4, 0.12, 0.36], color: '#1a1a1a' },
-          { pos: [-0.52, 1.0, 0], size: [0.24, 0.7, 0.24], color: '#111111' },
-          { pos: [0.52, 1.0, 0], size: [0.24, 0.7, 0.24], color: '#111111' },
+          { pos: [0, 0.38, 0], size: [0.5, 0.24, 0.3], color: '#0d0d0d', ...FABRIC },
+          { pos: [0, 0.65, 0], size: [0.56, 0.3, 0.32], color: '#141414', ...FABRIC },
+          { pos: [0, 0.79, 0.19], size: [0.32, 0.06, 0.06], color: '#3a3a3a', ...FABRIC },
+          { pos: [-0.37, 0.63, 0], size: [0.16, 0.46, 0.16], color: '#111111', ...FABRIC },
+          { pos: [0.37, 0.63, 0], size: [0.16, 0.46, 0.16], color: '#111111', ...FABRIC },
+          { pos: [0, 0.94, 0], size: [0.28, 0.28, 0.28], color: '#c68642', ...FUR },
+          { pos: [0, 0.99, 0.16], size: [0.26, 0.07, 0.05], color: '#0a0a0a', ...HARD_SHELL },
+          { pos: [-0.065, 0.995, 0.185], size: [0.03, 0.02, 0.01], color: '#dfefff', ...EYE_GLOSS },
+          { pos: [0.065, 0.995, 0.185], size: [0.03, 0.02, 0.01], color: '#dfefff', ...EYE_GLOSS },
+          { pos: [0.15, 0.93, 0.1], size: [0.03, 0.03, 0.03], color: '#c9a227', ...METAL_ACCENT },
+          { pos: [0, 1.11, 0], size: [0.24, 0.06, 0.22], color: '#0a0a0a', ...FUR },
         ],
-        leftAnchor: [-0.22, 0.42, 0],
-        rightAnchor: [0.22, 0.42, 0],
+        leftAnchor: [-0.22, 0.26, 0],
+        rightAnchor: [0.22, 0.26, 0],
         leftParts: [
-          { pos: [0, -0.15, 0], size: [0.2, 0.4, 0.22], color: '#1a1a1a' },
-          { pos: [0, -0.38, 0.04], size: [0.22, 0.12, 0.26], color: '#0a0a0a' },
+          { pos: [0, -0.09, 0], size: [0.16, 0.24, 0.15], color: '#1a1a1a', ...FABRIC },
+          { pos: [0, -0.22, 0.03], size: [0.17, 0.08, 0.17], color: '#0a0a0a', ...RUBBER },
         ],
         rightParts: [
-          { pos: [0, -0.15, 0], size: [0.2, 0.4, 0.22], color: '#1a1a1a' },
-          { pos: [0, -0.38, 0.04], size: [0.22, 0.12, 0.26], color: '#0a0a0a' },
+          { pos: [0, -0.09, 0], size: [0.16, 0.24, 0.15], color: '#1a1a1a', ...FABRIC },
+          { pos: [0, -0.22, 0.03], size: [0.17, 0.08, 0.17], color: '#0a0a0a', ...RUBBER },
         ],
       };
     case 'toddler':
-      // Tiny proportions, bright colors
+      // Tiny, top-heavy proportions — the big head sells "small and chaotic"
+      // better than shrinking everything uniformly would.
       return {
         animMode: 'hop',
         staticParts: [
-          { pos: [0, 0.32, 0], size: [0.34, 0.32, 0.26], color: '#ff6b6b' },
-          { pos: [0, 0.58, 0], size: [0.3, 0.28, 0.28], color: '#f6e0c8' },
-          { pos: [0, 0.76, 0], size: [0.34, 0.12, 0.3], color: '#ffd166' },
-          { pos: [-0.08, 0.6, 0.15], size: [0.07, 0.07, 0.04], color: '#1a1a1a' },
-          { pos: [0.08, 0.6, 0.15], size: [0.07, 0.07, 0.04], color: '#1a1a1a' },
-          { pos: [0, 0.52, 0.16], size: [0.1, 0.05, 0.04], color: '#e76f51' },
-          { pos: [-0.22, 0.38, 0], size: [0.1, 0.22, 0.1], color: '#f6e0c8' },
-          { pos: [0.22, 0.38, 0], size: [0.1, 0.22, 0.1], color: '#f6e0c8' },
+          { pos: [0, 0.19, 0], size: [0.28, 0.13, 0.22], color: '#fef6e4', ...FABRIC },
+          { pos: [0, 0.19, 0.12], size: [0.05, 0.05, 0.02], color: '#ffd166', ...FABRIC },
+          { pos: [0, 0.305, 0], size: [0.27, 0.11, 0.23], color: '#ff6b6b', ...FABRIC },
+          { pos: [0, 0.355, 0.13], size: [0.13, 0.06, 0.03], color: '#ffffff', ...FABRIC },
+          { pos: [0, 0.46, 0], size: [0.27, 0.2, 0.25], color: '#f6e0c8', ...FUR },
+          { pos: [-0.055, 0.49, 0.12], size: [0.045, 0.045, 0.03], color: '#1a1a1a', ...EYE_GLOSS },
+          { pos: [0.055, 0.49, 0.12], size: [0.045, 0.045, 0.03], color: '#1a1a1a', ...EYE_GLOSS },
+          { pos: [0, 0.42, 0.13], size: [0.06, 0.04, 0.03], color: '#ff8fa3', ...RUBBER },
+          { pos: [-0.07, 0.565, -0.03], size: [0.05, 0.06, 0.05], color: '#c99a4b', ...FUR },
+          { pos: [0.06, 0.57, 0.02], size: [0.045, 0.055, 0.045], color: '#c99a4b', ...FUR },
         ],
-        leftAnchor: [-0.12, 0.14, 0],
-        rightAnchor: [0.12, 0.14, 0],
+        leftAnchor: [-0.1, 0.09, 0],
+        rightAnchor: [0.1, 0.09, 0],
         leftParts: [
-          { pos: [0, 0, 0.02], size: [0.12, 0.16, 0.14], color: '#4cc9f0' },
+          { pos: [0, 0, 0.01], size: [0.12, 0.14, 0.14], color: '#4cc9f0', ...FABRIC },
         ],
         rightParts: [
-          { pos: [0, 0, 0.02], size: [0.12, 0.16, 0.14], color: '#4cc9f0' },
+          { pos: [0, 0, 0.01], size: [0.12, 0.14, 0.14], color: '#4cc9f0', ...FABRIC },
         ],
       };
     case 'suitcase':
+      // Small chaos-hazard luggage — rounded shell, a front pocket, and a
+      // luggage-tag fleck keep it reading as an object, not just a block.
       return {
         animMode: 'hop',
         staticParts: [
-          { pos: [0, 0.38, 0], size: [0.72, 0.58, 0.42], color: '#264653' },
-          { pos: [0, 0.72, 0], size: [0.32, 0.12, 0.12], color: '#e9c46a' },
-          { pos: [0, 0.38, 0.22], size: [0.5, 0.08, 0.04], color: '#2a9d8f' },
+          { pos: [0, 0.33, 0], size: [0.62, 0.34, 0.36], color: '#264653', ...HARD_SHELL },
+          { pos: [0, 0.33, 0.2], size: [0.48, 0.22, 0.08], color: '#2f5a68', ...HARD_SHELL },
+          { pos: [0, 0.33, 0.25], size: [0.4, 0.05, 0.03], color: '#2a9d8f', ...HARD_SHELL },
+          { pos: [0, 0.505, 0], size: [0.64, 0.03, 0.38], color: '#e9c46a', ...METAL_ACCENT },
+          { pos: [0, 0.585, 0], size: [0.26, 0.09, 0.09], color: '#e9c46a', ...METAL_ACCENT },
+          { pos: [0.2, 0.5, 0.2], size: [0.05, 0.08, 0.02], color: '#e63946', ...EYE_GLOSS },
         ],
-        leftAnchor: [-0.28, 0.1, 0],
-        rightAnchor: [0.28, 0.1, 0],
+        leftAnchor: [-0.28, 0.09, 0],
+        rightAnchor: [0.28, 0.09, 0],
         leftParts: [
-          { pos: [0, 0, 0], size: [0.12, 0.12, 0.12], color: '#1a1a1a' },
+          { pos: [0, 0, 0], size: [0.13, 0.13, 0.13], color: '#1a1a1a', ...RUBBER },
+          { pos: [0, 0.02, 0], size: [0.05, 0.05, 0.14], color: '#3a3a3a', ...METAL_ACCENT },
         ],
         rightParts: [
-          { pos: [0, 0, 0], size: [0.12, 0.12, 0.12], color: '#1a1a1a' },
+          { pos: [0, 0, 0], size: [0.13, 0.13, 0.13], color: '#1a1a1a', ...RUBBER },
+          { pos: [0, 0.02, 0], size: [0.05, 0.05, 0.14], color: '#3a3a3a', ...METAL_ACCENT },
         ],
       };
     default:
+      // Fallback blob, sized to DEFAULT_ENEMY_HEIGHT so an unrecognized kind
+      // still lands in the MEDIUM band rather than towering or vanishing.
       return {
         animMode: 'legs',
         staticParts: [
-          { pos: [0, 0.55, 0], size: [0.52, 0.75, 0.38], color: '#c1121f' },
-          { pos: [0, 1.05, 0], size: [0.36, 0.32, 0.32], color: '#e63946' },
-          { pos: [-0.1, 1.08, 0.18], size: [0.08, 0.08, 0.04], color: '#1a1a1a' },
-          { pos: [0.1, 1.08, 0.18], size: [0.08, 0.08, 0.04], color: '#1a1a1a' },
+          { pos: [0, 0.49, 0], size: [0.52, 0.67, 0.38], color: '#c1121f', ...FABRIC },
+          { pos: [0, 0.94, 0], size: [0.36, 0.29, 0.32], color: '#e63946', ...FUR },
+          { pos: [-0.1, 0.965, 0.18], size: [0.08, 0.08, 0.04], color: '#1a1a1a', ...EYE_GLOSS },
+          { pos: [0.1, 0.965, 0.18], size: [0.08, 0.08, 0.04], color: '#1a1a1a', ...EYE_GLOSS },
         ],
-        leftAnchor: [-0.28, 0.45, 0],
-        rightAnchor: [0.28, 0.45, 0],
+        leftAnchor: [-0.28, 0.4, 0],
+        rightAnchor: [0.28, 0.4, 0],
         leftParts: [
-          { pos: [0, -0.15, 0], size: [0.14, 0.4, 0.14], color: '#9b2226' },
+          { pos: [0, -0.13, 0], size: [0.14, 0.36, 0.14], color: '#9b2226', ...FABRIC },
         ],
         rightParts: [
-          { pos: [0, -0.15, 0], size: [0.14, 0.4, 0.14], color: '#9b2226' },
+          { pos: [0, -0.13, 0], size: [0.14, 0.36, 0.14], color: '#9b2226', ...FABRIC },
         ],
       };
   }

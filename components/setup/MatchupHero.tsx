@@ -1,6 +1,7 @@
 'use client'
 
 import { CreatorPreview } from '@/components/creator/CreatorPreview'
+import type { AvatarConfig } from '@/lib/avatar/types'
 import type { CombatAttrs } from '@/lib/sim/types'
 import { EnemyPreview } from '@/components/setup/EnemyPreview'
 import { OddsGauge } from '@/components/setup/OddsGauge'
@@ -14,6 +15,14 @@ export type MatchupEnemy = {
   attrs: CombatAttrs
 }
 
+export type MatchupOpponent = {
+  config: AvatarConfig
+  name: string
+  cloneCount: number
+  meloScore: number
+  meloLabel: string
+}
+
 export type MatchupHeroProps = {
   scenarioTitle: string
   scenarioBlurb: string
@@ -23,6 +32,10 @@ export type MatchupHeroProps = {
   meloLabel: string
   odds: number | undefined
   enemies: MatchupEnemy[]
+  /** When set, shows a character preview instead of catalog enemies. */
+  opponent?: MatchupOpponent | null
+  /** Character Duel with no opponent picked yet. */
+  duelMode?: boolean
 }
 
 export function MatchupHero({
@@ -34,7 +47,11 @@ export function MatchupHero({
   meloLabel,
   odds,
   enemies,
+  opponent,
+  duelMode = false,
 }: MatchupHeroProps) {
+  const showOpponent = opponent != null
+
   return (
     <div className="relative overflow-hidden rounded-[2rem] border-[4px] border-[var(--poly-ink)] bg-[linear-gradient(165deg,#e8f6ff_0%,#fff6d6_55%,#ffe0d6_100%)] p-4 shadow-[6px_6px_0_var(--poly-ink)] sm:p-6">
       <div
@@ -76,9 +93,29 @@ export function MatchupHero({
         {/* Them */}
         <div className="space-y-2">
           <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[var(--poly-ink-muted)] sm:text-right">
-            The enemy
+            {duelMode || showOpponent ? 'Opponent' : 'The enemy'}
           </p>
-          {enemies.length > 0 ? (
+          {showOpponent ? (
+            <>
+              <div className="mx-auto max-w-[220px] sm:mx-0 sm:ml-auto">
+                <CreatorPreview compact config={opponent.config} />
+              </div>
+              <div className="flex flex-wrap gap-1.5 sm:justify-end">
+                <span className="rounded-full bg-[var(--poly-coral)] px-2.5 py-1 text-xs font-black text-white shadow-[2px_2px_0_var(--poly-ink)]">
+                  ×{opponent.cloneCount} clones
+                </span>
+                <span className="rounded-full bg-white/80 px-2.5 py-1 text-xs font-bold text-[var(--poly-ink)] shadow-[2px_2px_0_var(--poly-ink)]">
+                  {opponent.name}
+                </span>
+                <span
+                  key={opponent.meloScore}
+                  className="melo-score-pop rounded-full bg-white/80 px-2.5 py-1 text-xs font-bold text-[var(--poly-ink)] shadow-[2px_2px_0_var(--poly-ink)]"
+                >
+                  MeLO {opponent.meloScore} · {opponent.meloLabel}
+                </span>
+              </div>
+            </>
+          ) : enemies.length > 0 ? (
             <>
               <div className="mx-auto max-w-[220px] sm:mx-0 sm:ml-auto">
                 <EnemyPreview kinds={[...new Set(enemies.map((e) => e.kind))]} />
@@ -96,7 +133,7 @@ export function MatchupHero({
             </>
           ) : (
             <p className="rounded-2xl border-[3px] border-dashed border-[var(--poly-ink)] bg-white/70 px-3 py-2 text-sm font-bold text-[var(--poly-ink-muted)] sm:text-right">
-              Pick your chaos below ↓
+              {duelMode ? 'Pick an opponent below ↓' : 'Pick your chaos below ↓'}
             </p>
           )}
         </div>

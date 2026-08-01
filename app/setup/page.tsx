@@ -8,6 +8,7 @@ import { BattleBar } from '@/components/setup/BattleBar'
 import { CustomScenarioBuilder } from '@/components/setup/CustomScenarioBuilder'
 import { MatchupHero, type MatchupEnemy } from '@/components/setup/MatchupHero'
 import { ModeSelect } from '@/components/setup/ModeSelect'
+import { OpponentRosterPicker } from '@/components/setup/OpponentRosterPicker'
 import { ScenarioPicker } from '@/components/setup/ScenarioPicker'
 import { listArenas } from '@/lib/arenas'
 import { computeMeLO } from '@/lib/avatar'
@@ -17,6 +18,7 @@ import {
   getEnemyCatalogEntry,
   getScenario,
   isCustomScenario,
+  isDuelScenario,
   listScenarios,
   totalCustomEnemyCount,
 } from '@/lib/scenarios'
@@ -38,9 +40,13 @@ export default function SetupPage() {
     cloneCount,
     battleMode,
     customEnemies,
+    opponentConfig,
+    opponentCloneCount,
     setScenarioId,
     setArenaId,
     setCloneCount,
+    setOpponentCloneCount,
+    setOpponentConfig,
     setBattleMode,
     setCustomEnemyCount,
     toggleCustomEnemy,
@@ -53,6 +59,7 @@ export default function SetupPage() {
 
   const scenario = getScenario(scenarioId) ?? getScenario('gorillas')!
   const customMode = isCustomScenario(scenarioId)
+  const duelMode = isDuelScenario(scenarioId)
 
   const onSelectScenario = (id: string) => {
     const s = getScenario(id)
@@ -60,6 +67,9 @@ export default function SetupPage() {
     setScenarioId(id)
     setArenaId(s.defaultArena)
     setCloneCount(s.defaultPlayerCount)
+    if (isDuelScenario(id)) {
+      setOpponentCloneCount(s.defaultPlayerCount)
+    }
   }
 
   const clampedCount = Math.min(
@@ -67,10 +77,23 @@ export default function SetupPage() {
     Math.max(scenario.cloneCountMin, cloneCount),
   )
 
+  const clampedOpponentCount = Math.min(
+    scenario.cloneCountMax,
+    Math.max(scenario.cloneCountMin, opponentCloneCount),
+  )
+
   const customEnemyTotal = totalCustomEnemyCount(customEnemies)
-  const canStart = !customMode || customEnemyTotal > 0
+  const canStart = customMode
+    ? customEnemyTotal > 0
+    : duelMode
+      ? opponentConfig != null
+      : true
 
   const melo = useMemo(() => computeMeLO(avatarConfig), [avatarConfig])
+  const opponentMelo = useMemo(
+    () => (opponentConfig ? computeMeLO(opponentConfig) : null),
+    [opponentConfig],
+  )
 
   /** Live pre-fight odds for the current scenario/arena/roster — same math the battle HUD uses. */
   const odds = useMemo(() => {
@@ -81,10 +104,20 @@ export default function SetupPage() {
       seed: 'setup-preview',
       avatar: avatarConfig,
       customEnemies,
+      opponentConfig,
+      opponentCloneCount: clampedOpponentCount,
     })
     if (!options) return undefined
     return estimateOdds(options.playerAttrs, options.playerCount, options.enemies)
-  }, [scenarioId, arenaId, clampedCount, avatarConfig, customEnemies])
+  }, [
+    scenarioId,
+    arenaId,
+    clampedCount,
+    avatarConfig,
+    customEnemies,
+    opponentConfig,
+    clampedOpponentCount,
+  ])
 
   /** Odds at each preset's own defaults, for a quick-glance chip on scenario cards. */
   const oddsByScenario = useMemo(() => {
@@ -109,6 +142,7 @@ export default function SetupPage() {
   }, [scenarios, avatarConfig])
 
   const enemies: MatchupEnemy[] = useMemo(() => {
+    if (duelMode) return []
     if (customMode) {
       const picks: MatchupEnemy[] = []
       for (const pick of customEnemies) {
@@ -138,17 +172,33 @@ export default function SetupPage() {
         attrs: e.attrs,
       }
     })
-  }, [customMode, customEnemies, scenario])
+  }, [customMode, duelMode, customEnemies, scenario])
+
+  const matchupOpponent =
+    duelMode && opponentConfig && opponentMelo
+      ? {
+          config: opponentConfig,
+          name: opponentConfig.quick.name?.trim() || 'Rival',
+          cloneCount: clampedOpponentCount,
+          meloScore: opponentMelo.score,
+          meloLabel: opponentMelo.label,
+        }
+      : null
 
   const start = () => {
     setError(null)
     if (!canStart) {
-      setError('Pick at least one enemy for Custom Battle')
+      setError(
+        customMode
+          ? 'Pick at least one enemy for Custom Battle'
+          : 'Pick an opponent from your roster',
+      )
       return
     }
     setBusy(true)
     try {
       setCloneCount(clampedCount)
+      if (duelMode) setOpponentCloneCount(clampedOpponentCount)
       const launched = launchBattle()
       if (!launched.ok) {
         setError(launched.error)
@@ -197,6 +247,8 @@ export default function SetupPage() {
             meloLabel={melo.label}
             odds={odds}
             enemies={enemies}
+            opponent={matchupOpponent}
+            duelMode={duelMode}
           />
         </section>
 
@@ -217,6 +269,12 @@ export default function SetupPage() {
               picks={customEnemies}
               onToggle={toggleCustomEnemy}
               onSetCount={setCustomEnemyCount}
+            />
+          ) : null}
+          {duelMode ? (
+            <OpponentRosterPicker
+              opponentConfig={opponentConfig}
+              onPick={setOpponentConfig}
             />
           ) : null}
         </section>
@@ -242,7 +300,7 @@ export default function SetupPage() {
         >
           <div className="flex items-end justify-between">
             <h2 className="text-xs font-black uppercase tracking-wider text-[var(--poly-ink-muted)]">
-              Clone count
+              {duelMode ? 'Your clone count' : 'Clone count'}
             </h2>
             <span className="font-display text-2xl font-bold tabular-nums">
               {clampedCount}
@@ -260,6 +318,33 @@ export default function SetupPage() {
             {scenario.cloneCountMin}–{scenario.cloneCountMax}
           </p>
         </section>
+
+        {duelMode ? (
+          <section
+            className="poly-fade-up space-y-3"
+            style={{ animationDelay: '220ms' }}
+          >
+            <div className="flex items-end justify-between">
+              <h2 className="text-xs font-black uppercase tracking-wider text-[var(--poly-ink-muted)]">
+                Opponent clone count
+              </h2>
+              <span className="font-display text-2xl font-bold tabular-nums">
+                {clampedOpponentCount}
+              </span>
+            </div>
+            <input
+              type="range"
+              min={scenario.cloneCountMin}
+              max={scenario.cloneCountMax}
+              value={clampedOpponentCount}
+              onChange={(e) => setOpponentCloneCount(Number(e.target.value))}
+              className="poly-slider w-full"
+            />
+            <p className="text-xs font-semibold text-[var(--poly-ink-muted)]">
+              {scenario.cloneCountMin}–{scenario.cloneCountMax}
+            </p>
+          </section>
+        ) : null}
 
         <section
           className="poly-fade-up space-y-3"

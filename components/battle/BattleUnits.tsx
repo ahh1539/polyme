@@ -89,6 +89,12 @@ export type VisualSyncInfo = {
   }[]
 }
 
+export type CloneLook = {
+  meshParams?: MeshParams
+  colors?: { skin: string; outfit: string; hair: string }
+  hairStyle?: HairStyle
+}
+
 type BattleUnitsProps = {
   events?: BattleEvent[]
   /** Auto/hybrid snapshot — prefer liveUnitsRef for hybrid hot path. */
@@ -105,6 +111,8 @@ type BattleUnitsProps = {
   meshParams?: MeshParams
   cloneColors?: { skin: string; outfit: string; hair: string }
   hairStyle?: HairStyle
+  /** Enemy-team clone look (Character Duel). Falls back to player look. */
+  enemyCloneLook?: CloneLook
   controlledUnitId?: string | null
   /** Hide the controlled unit's own mesh (first-person view). */
   firstPerson?: boolean
@@ -115,6 +123,7 @@ type BattleUnitsProps = {
 
 const FOLLOW_RATE = 14
 const TEAM_PLAYER_TINT = '#3a86ff'
+const TEAM_ENEMY_TINT = '#ef476f'
 /** How long dead bodies stay before vanishing (includes KO tumble). */
 const CORPSE_LIFETIME = 2
 /** Fade-out window at the end of CORPSE_LIFETIME. */
@@ -273,6 +282,7 @@ export function BattleUnits({
   meshParams,
   cloneColors,
   hairStyle = 'short',
+  enemyCloneLook,
   controlledUnitId,
   firstPerson,
   onEventCue,
@@ -310,6 +320,14 @@ export function BattleUnits({
     outfit: '#118ab2',
     hair: '#1a1a1a',
   }
+
+  const enemyMesh = useMemo(
+    () => enemyCloneLook?.meshParams ?? mesh,
+    [enemyCloneLook?.meshParams, mesh],
+  )
+
+  const enemyColors = enemyCloneLook?.colors ?? colors
+  const enemyHairStyle = enemyCloneLook?.hairStyle ?? hairStyle
 
   const autoEvents = liveMode ? EMPTY_EVENTS : events
 
@@ -558,6 +576,9 @@ export function BattleUnits({
           mesh={mesh}
           colors={colors}
           hairStyle={hairStyle}
+          enemyMesh={enemyMesh}
+          enemyColors={enemyColors}
+          enemyHairStyle={enemyHairStyle}
           controlledUnitId={controlledUnitId}
           firstPerson={firstPerson}
         />
@@ -572,6 +593,9 @@ function UnitMesh({
   mesh,
   colors,
   hairStyle,
+  enemyMesh,
+  enemyColors,
+  enemyHairStyle,
   controlledUnitId,
   firstPerson,
 }: {
@@ -580,6 +604,9 @@ function UnitMesh({
   mesh: MeshParams
   colors: { skin: string; outfit: string; hair: string }
   hairStyle: HairStyle
+  enemyMesh: MeshParams
+  enemyColors: { skin: string; outfit: string; hair: string }
+  enemyHairStyle: HairStyle
   controlledUnitId?: string | null
   firstPerson?: boolean
 }) {
@@ -602,6 +629,10 @@ function UnitMesh({
   const [crown, setCrown] = useState(false)
   const isClone = meta.team === 'player' || meta.kind === 'clone'
   const hideForFirstPerson = Boolean(firstPerson && controlledUnitId === id)
+  const lookMesh = meta.team === 'enemy' ? enemyMesh : mesh
+  const lookColors = meta.team === 'enemy' ? enemyColors : colors
+  const lookHair = meta.team === 'enemy' ? enemyHairStyle : hairStyle
+  const teamTint = meta.team === 'enemy' ? TEAM_ENEMY_TINT : TEAM_PLAYER_TINT
 
   useFrame((_, dt) => {
     const v = visuals.current.get(id)
@@ -671,13 +702,13 @@ function UnitMesh({
     <group ref={ref} visible={!hideForFirstPerson}>
       {isClone ? (
         <VoxelMiniFig
-          mesh={mesh}
-          hairStyle={hairStyle}
+          mesh={lookMesh}
+          hairStyle={lookHair}
           colors={{
-            skin: colors.skin,
-            outfit: colors.outfit,
-            hair: colors.hair,
-            teamTint: TEAM_PLAYER_TINT,
+            skin: lookColors.skin,
+            outfit: lookColors.outfit,
+            hair: lookColors.hair,
+            teamTint,
           }}
           showCrown={crown}
           motionRef={motionRef}

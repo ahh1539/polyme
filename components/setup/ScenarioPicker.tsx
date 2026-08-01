@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react'
 import {
   CUSTOM_SCENARIO,
+  DUEL_SCENARIO,
   FEATURED_SCENARIO_IDS,
   listScenarios,
   type ScenarioDef,
@@ -95,6 +96,7 @@ export function ScenarioPicker({
   const moreContainsSelected = more.some((s) => s.id === scenarioId)
   const [moreOpen, setMoreOpen] = useState(moreContainsSelected)
   const customSelected = scenarioId === CUSTOM_SCENARIO.id
+  const duelSelected = scenarioId === DUEL_SCENARIO.id
 
   return (
     <div className="space-y-3">
@@ -110,29 +112,55 @@ export function ScenarioPicker({
         ))}
       </div>
 
-      <button
-        type="button"
-        onClick={() => onSelect(CUSTOM_SCENARIO.id)}
-        className={`w-full rounded-2xl border-[3px] border-dashed border-[var(--poly-ink)] p-4 text-left shadow-[3px_3px_0_var(--poly-ink)] transition hover:-translate-y-0.5 ${
-          customSelected
-            ? 'border-solid bg-[var(--poly-coral)]/20'
-            : 'bg-white/70 hover:bg-[var(--poly-banana)]/40'
-        }`}
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h3 className="font-display text-base font-bold">
-              <span aria-hidden>🧪</span> {CUSTOM_SCENARIO.title}
-            </h3>
-            <p className="mt-1 text-sm font-medium text-[var(--poly-ink-muted)]">
-              {CUSTOM_SCENARIO.blurb}
-            </p>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <button
+          type="button"
+          onClick={() => onSelect(DUEL_SCENARIO.id)}
+          className={`w-full rounded-2xl border-[3px] border-dashed border-[var(--poly-ink)] p-4 text-left shadow-[3px_3px_0_var(--poly-ink)] transition hover:-translate-y-0.5 ${
+            duelSelected
+              ? 'border-solid bg-[var(--poly-sky)]/30'
+              : 'bg-white/70 hover:bg-[var(--poly-banana)]/40'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-display text-base font-bold">
+                {DUEL_SCENARIO.title}
+              </h3>
+              <p className="mt-1 text-sm font-medium text-[var(--poly-ink-muted)]">
+                {DUEL_SCENARIO.blurb}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
+              Roster
+            </span>
           </div>
-          <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
-            DIY
-          </span>
-        </div>
-      </button>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onSelect(CUSTOM_SCENARIO.id)}
+          className={`w-full rounded-2xl border-[3px] border-dashed border-[var(--poly-ink)] p-4 text-left shadow-[3px_3px_0_var(--poly-ink)] transition hover:-translate-y-0.5 ${
+            customSelected
+              ? 'border-solid bg-[var(--poly-coral)]/20'
+              : 'bg-white/70 hover:bg-[var(--poly-banana)]/40'
+          }`}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h3 className="font-display text-base font-bold">
+                <span aria-hidden>🧪</span> {CUSTOM_SCENARIO.title}
+              </h3>
+              <p className="mt-1 text-sm font-medium text-[var(--poly-ink-muted)]">
+                {CUSTOM_SCENARIO.blurb}
+              </p>
+            </div>
+            <span className="shrink-0 rounded-full bg-white/80 px-2 py-0.5 text-[10px] font-black uppercase tracking-wide">
+              DIY
+            </span>
+          </div>
+        </button>
+      </div>
 
       {more.length > 0 ? (
         <div className="space-y-3">

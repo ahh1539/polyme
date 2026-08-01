@@ -153,6 +153,8 @@ export type BattleOptions = {
   arenaSize?: number
   /** Optional wildlife fear 0–1; if omitted, inferred from grit vs goose */
   wildlifeFear?: number
+  /** Name prefix for player clones (default "Clone"). */
+  playerName?: string
 }
 
 export type PlayerIntent = {

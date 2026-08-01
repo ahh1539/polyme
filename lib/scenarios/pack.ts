@@ -21,6 +21,19 @@ export const CUSTOM_SCENARIO: ScenarioDef = {
   bestArenaBadge: 'DIY',
 }
 
+export const DUEL_SCENARIO: ScenarioDef = {
+  id: 'duel',
+  title: 'Character Duel',
+  blurb: 'Your PolyMe army vs another character from your roster.',
+  defaultArena: 'plains',
+  defaultPlayerCount: 10,
+  cloneCountMin: 1,
+  cloneCountMax: 40,
+  enemies: [],
+  tips: ['Pick an opponent from your saved roster before launching.'],
+  bestArenaBadge: 'Roster',
+}
+
 export const SCENARIOS: ScenarioDef[] = [
   {
     id: 'gorillas',

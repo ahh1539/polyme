@@ -24,6 +24,8 @@ describe('scenario / catalog / arena lookup maps', () => {
       cloneCount: 20,
       battleMode: 'auto' as const,
       customEnemies: [{ kind: 'gorilla' as const, count: 5 }],
+      opponentConfig: null,
+      opponentCloneCount: 10,
     }
 
     expect(

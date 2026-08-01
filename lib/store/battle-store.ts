@@ -3,14 +3,18 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 import type { ArenaId } from '@/lib/arenas/types'
+import type { AvatarConfig } from '@/lib/avatar/types'
+import { sanitizeAvatarConfig } from '@/lib/avatar/validation'
+import { cloneConfig } from '@/lib/characters/types'
 import {
   DEFAULT_CUSTOM_ENEMIES,
+  DUEL_SCENARIO,
   ENEMY_CATALOG,
   getEnemyCatalogEntry,
+  getScenario,
   type CustomEnemyPick,
   type EnemyKindId,
-} from '@/lib/scenarios/enemy-catalog'
-import { getScenario } from '@/lib/scenarios'
+} from '@/lib/scenarios'
 import type { BattleResult } from '@/lib/sim/types'
 
 export type BattleMode = 'auto' | 'hybrid'
@@ -21,6 +25,9 @@ type BattlePrefs = {
   cloneCount: number
   battleMode: BattleMode
   customEnemies: CustomEnemyPick[]
+  /** Snapshot of the duel opponent (not a live roster slot id). */
+  opponentConfig: AvatarConfig | null
+  opponentCloneCount: number
 }
 
 type BattleStore = BattlePrefs & {
@@ -31,6 +38,8 @@ type BattleStore = BattlePrefs & {
   setScenarioId: (scenarioId: string) => void
   setArenaId: (arenaId: ArenaId) => void
   setCloneCount: (cloneCount: number) => void
+  setOpponentCloneCount: (opponentCloneCount: number) => void
+  setOpponentConfig: (opponentConfig: AvatarConfig | null) => void
   setSeed: (seed: string | null) => void
   setBattleMode: (battleMode: BattleMode) => void
   setLastResult: (lastResult: BattleResult | null) => void
@@ -92,6 +101,12 @@ function normalizedCloneCount(value: unknown, scenarioId: string, fallback: numb
   return Math.min(scenario.cloneCountMax, Math.max(scenario.cloneCountMin, count))
 }
 
+function normalizedOpponentConfig(value: unknown): AvatarConfig | null {
+  if (value == null) return null
+  const sanitized = sanitizeAvatarConfig(value)
+  return sanitized ? cloneConfig(sanitized) : null
+}
+
 export function sanitizePersistedBattlePrefs(
   value: unknown,
   current: BattlePrefs,
@@ -128,6 +143,15 @@ export function sanitizePersistedBattlePrefs(
       persisted.customEnemies,
       current.customEnemies,
     ),
+    opponentConfig:
+      'opponentConfig' in persisted
+        ? normalizedOpponentConfig(persisted.opponentConfig)
+        : current.opponentConfig,
+    opponentCloneCount: normalizedCloneCount(
+      persisted.opponentCloneCount,
+      scenarioId === DUEL_SCENARIO.id ? scenarioId : DUEL_SCENARIO.id,
+      current.opponentCloneCount,
+    ),
   }
 }
 
@@ -141,6 +165,8 @@ export const useBattleStore = create<BattleStore>()(
       lastResult: null,
       battleMode: 'auto',
       customEnemies: DEFAULT_CUSTOM_ENEMIES,
+      opponentConfig: null,
+      opponentCloneCount: DUEL_SCENARIO.defaultPlayerCount,
       shareVersionBehind: false,
 
       setScenarioId: (scenarioId) => {
@@ -151,6 +177,11 @@ export const useBattleStore = create<BattleStore>()(
             state.cloneCount,
             scenarioId,
             state.cloneCount,
+          ),
+          opponentCloneCount: normalizedCloneCount(
+            state.opponentCloneCount,
+            scenarioId === DUEL_SCENARIO.id ? scenarioId : DUEL_SCENARIO.id,
+            state.opponentCloneCount,
           ),
         }))
       },
@@ -166,6 +197,25 @@ export const useBattleStore = create<BattleStore>()(
             state.cloneCount,
           ),
         })),
+      setOpponentCloneCount: (opponentCloneCount) =>
+        set((state) => ({
+          opponentCloneCount: normalizedCloneCount(
+            opponentCloneCount,
+            state.scenarioId === DUEL_SCENARIO.id
+              ? state.scenarioId
+              : DUEL_SCENARIO.id,
+            state.opponentCloneCount,
+          ),
+        })),
+      setOpponentConfig: (opponentConfig) => {
+        if (opponentConfig == null) {
+          set({ opponentConfig: null })
+          return
+        }
+        const sanitized = sanitizeAvatarConfig(opponentConfig)
+        if (!sanitized) return
+        set({ opponentConfig: cloneConfig(sanitized) })
+      },
       setSeed: (seed) => {
         if (seed === null) {
           set({ seed: null })
@@ -247,6 +297,8 @@ export const useBattleStore = create<BattleStore>()(
         cloneCount: state.cloneCount,
         battleMode: state.battleMode,
         customEnemies: state.customEnemies,
+        opponentConfig: state.opponentConfig,
+        opponentCloneCount: state.opponentCloneCount,
       }),
       merge: (persisted, current) => {
         const prefs = sanitizePersistedBattlePrefs(persisted, current)

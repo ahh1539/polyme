@@ -268,15 +268,15 @@ function ClashStage({ figs }: { figs: ShowcaseFig[] }) {
         ))}
       </group>
 
-      <group ref={goose} position={[2.45, 0, 0.35]} scale={1.15}>
+      <group ref={goose} position={[2.45, 0, 0.35]}>
         <VoxelEnemyMesh kind="goose" moving castShadow />
       </group>
 
-      <group ref={gorilla} position={[-2.15, 0, -1.1]} scale={0.95}>
+      <group ref={gorilla} position={[-2.15, 0, -1.1]}>
         <VoxelEnemyMesh kind="gorilla" castShadow />
       </group>
 
-      <group ref={bear} position={[2.15, 0, -1.35]} scale={0.88}>
+      <group ref={bear} position={[2.15, 0, -1.35]}>
         <VoxelEnemyMesh kind="bear" castShadow />
       </group>
 
@@ -341,7 +341,7 @@ export function HomeHeroCanvas() {
     <div className="relative h-full w-full overflow-hidden">
       <Suspense fallback={<HeroFallback />}>
         <Canvas
-          shadows
+          shadows="percentage"
           camera={{ position: [3.9, 2.05, 4.5], fov: 36, near: 0.1, far: 40 }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
           dpr={[1, 1.75]}

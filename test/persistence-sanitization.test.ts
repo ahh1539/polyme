@@ -38,6 +38,8 @@ describe('persisted state sanitization', () => {
       cloneCount: 20,
       battleMode: 'auto' as const,
       customEnemies: [{ kind: 'gorilla' as const, count: 5 }],
+      opponentConfig: null,
+      opponentCloneCount: 10,
     };
     const clean = sanitizePersistedBattlePrefs(
       {
@@ -64,6 +66,8 @@ describe('persisted state sanitization', () => {
         { kind: 'bear', count: 6 },
         { kind: 'goose', count: 2 },
       ],
+      opponentConfig: null,
+      opponentCloneCount: 10,
     });
 
     expect(

@@ -86,7 +86,7 @@ export function CreatorPreview({
     >
       <Suspense fallback={<PreviewFallback />}>
         <Canvas
-          shadows
+          shadows="percentage"
           camera={{ position: [2.2, 1.6, 3.4], fov: 38 }}
           gl={{ antialias: true, alpha: true }}
           dpr={[1, 1.75]}

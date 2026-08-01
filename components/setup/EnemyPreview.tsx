@@ -4,7 +4,11 @@ import { Suspense, useEffect, useRef, type ReactNode } from 'react'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { ContactShadows } from '@react-three/drei'
 import type { Group } from 'three'
-import { VoxelEnemyMesh } from '@/components/avatar/VoxelMiniFig'
+import {
+  DEFAULT_ENEMY_HEIGHT,
+  ENEMY_TARGET_HEIGHT,
+  VoxelEnemyMesh,
+} from '@/components/avatar/VoxelMiniFig'
 
 /** Beyond this many distinct kinds, models get too small to read — the rest just get counted. */
 const MAX_RENDERED_KINDS = 4
@@ -40,13 +44,26 @@ function CameraRig({ x, z }: { x: number; z: number }) {
   return null
 }
 
+/**
+ * A per-kind floor offset would put each model's feet at a different height
+ * and detach the shared ContactShadows plane from most of them — so the
+ * whole lineup shares one floor, derived from the tallest kind on screen.
+ */
+function groundYFor(kinds: string[]): number {
+  const tallest = Math.max(
+    ...kinds.map((k) => ENEMY_TARGET_HEIGHT[k] ?? DEFAULT_ENEMY_HEIGHT),
+  )
+  return -tallest / 2
+}
+
 function Rig({ kinds, camX, camZ }: { kinds: string[]; camX: number; camZ: number }) {
   const startX = -((kinds.length - 1) * LINEUP_SPACING) / 2
+  const groundY = groundYFor(kinds)
 
   const models = (
     <>
       {kinds.map((kind, i) => (
-        <group key={kind} position={[startX + i * LINEUP_SPACING, -0.95, 0]}>
+        <group key={kind} position={[startX + i * LINEUP_SPACING, groundY, 0]}>
           <VoxelEnemyMesh kind={kind} castShadow={false} />
         </group>
       ))}
@@ -66,7 +83,7 @@ function Rig({ kinds, camX, camZ }: { kinds: string[]; camX: number; camZ: numbe
       <directionalLight position={[-3, 4, -2]} intensity={0.35} color="#ffe8a3" />
       {kinds.length === 1 ? <SlowSpin>{models}</SlowSpin> : models}
       <ContactShadows
-        position={[0, -0.95, 0]}
+        position={[0, groundY, 0]}
         opacity={0.35}
         scale={6}
         blur={2.2}

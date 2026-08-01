@@ -41,6 +41,8 @@ export default function BattlePage() {
     battleMode,
     lastResult,
     customEnemies,
+    opponentConfig,
+    opponentCloneCount,
     shareVersionBehind,
     setLastResult,
   } = useBattleStore()
@@ -136,6 +138,19 @@ export default function BattlePage() {
   )
   const hairStyle = avatar.quick.hairStyle
 
+  const enemyCloneLook = useMemo(() => {
+    if (!opponentConfig) return undefined
+    return {
+      meshParams: avatarToMeshParams(opponentConfig.quick),
+      colors: {
+        skin: opponentConfig.quick.skinTone,
+        outfit: opponentConfig.quick.outfitColor,
+        hair: opponentConfig.quick.hairColor,
+      },
+      hairStyle: opponentConfig.quick.hairStyle,
+    }
+  }, [opponentConfig])
+
   const onEventCue = useCallback((type: EventCue) => {
     if (typeof window !== 'undefined') {
       window.dispatchEvent(
@@ -201,6 +216,8 @@ export default function BattlePage() {
       seed,
       avatar,
       customEnemies,
+      opponentConfig,
+      opponentCloneCount,
     })
     if (!options) {
       router.replace('/setup')
@@ -243,6 +260,8 @@ export default function BattlePage() {
     arenaId,
     cloneCount,
     customEnemies,
+    opponentConfig,
+    opponentCloneCount,
     avatar,
     router,
   ])
@@ -525,6 +544,8 @@ export default function BattlePage() {
       seed: seed ?? 'preview',
       avatar,
       customEnemies,
+      opponentConfig,
+      opponentCloneCount,
     })
     if (!options) return undefined
     return estimateOdds(
@@ -532,7 +553,17 @@ export default function BattlePage() {
       options.playerCount,
       options.enemies,
     )
-  }, [lastResult, scenarioId, arenaId, cloneCount, seed, avatar, customEnemies])
+  }, [
+    lastResult,
+    scenarioId,
+    arenaId,
+    cloneCount,
+    seed,
+    avatar,
+    customEnemies,
+    opponentConfig,
+    opponentCloneCount,
+  ])
 
   const moraleBanner =
     battleMode === 'hybrid'
@@ -582,6 +613,7 @@ export default function BattlePage() {
         meshParams={meshParams}
         cloneColors={cloneColors}
         hairStyle={hairStyle}
+        enemyCloneLook={enemyCloneLook}
         onEventCue={onEventCue}
         onVisualSync={onVisualSync}
       />

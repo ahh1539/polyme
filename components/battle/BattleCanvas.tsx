@@ -9,6 +9,7 @@ import {
   BattleUnits,
   CLONE_RENDER_SCALE,
   DEFAULT_BATTLE_MESH,
+  type CloneLook,
   type EventCue,
   type LiveEventBuffer,
   type VisualSyncInfo,
@@ -33,6 +34,8 @@ export type BattleCanvasProps = {
   meshParams?: MeshParams
   cloneColors?: { skin: string; outfit: string; hair: string }
   hairStyle?: HairStyle
+  /** Enemy-team clone cosmetics for Character Duel. */
+  enemyCloneLook?: CloneLook
   onEventCue?: (type: EventCue) => void
   onVisualSync?: (info: VisualSyncInfo) => void
 }
@@ -153,6 +156,7 @@ function SceneInner(props: BattleCanvasProps) {
     meshParams,
     cloneColors,
     hairStyle,
+    enemyCloneLook,
     onEventCue,
     onVisualSync,
   } = props
@@ -171,6 +175,7 @@ function SceneInner(props: BattleCanvasProps) {
         meshParams={meshParams}
         cloneColors={cloneColors}
         hairStyle={hairStyle}
+        enemyCloneLook={enemyCloneLook}
         controlledUnitId={controlledUnitId}
         firstPerson={firstPerson}
         onEventCue={onEventCue}
@@ -209,7 +214,7 @@ export function BattleCanvas(props: BattleCanvasProps) {
   return (
     <div className="absolute inset-0">
       <Canvas
-        shadows
+        shadows="percentage"
         dpr={[1, 1.5]}
         camera={{ position: [28, 32, 28], fov: 42, near: 0.1, far: 320 }}
         gl={{ antialias: true, powerPreference: 'high-performance' }}

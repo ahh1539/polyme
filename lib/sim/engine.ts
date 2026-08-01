@@ -1166,10 +1166,15 @@ function initContext(options: BattleOptions): SimContext {
     options.enemies,
   )
 
+  const playerName =
+    typeof options.playerName === 'string' && options.playerName.trim()
+      ? options.playerName.trim()
+      : 'Clone'
+
   const playerUnits = spawnSide(
     'player',
     'clone',
-    'Clone',
+    playerName,
     Math.max(0, options.playerCount),
     options.playerAttrs,
     undefined,

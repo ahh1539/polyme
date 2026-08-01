@@ -3,7 +3,7 @@
 import { buildBattleOptions } from '@/lib/battle/options'
 import { runBattle } from '@/lib/sim'
 import type { BattleResult } from '@/lib/sim/types'
-import { CUSTOM_SCENARIO_ID } from '@/lib/scenarios'
+import { CUSTOM_SCENARIO_ID, DUEL_SCENARIO_ID } from '@/lib/scenarios'
 import { useAvatarStore } from '@/lib/store/avatar-store'
 import { useBattleStore, type BattleMode } from '@/lib/store/battle-store'
 
@@ -48,6 +48,8 @@ export function launchBattle(args: LaunchBattleArgs = {}): {
       seed,
       avatar,
       customEnemies: battle.customEnemies,
+      opponentConfig: battle.opponentConfig,
+      opponentCloneCount: battle.opponentCloneCount,
     })
   } catch {
     return { ok: false, error: 'Could not start battle' }
@@ -59,7 +61,9 @@ export function launchBattle(args: LaunchBattleArgs = {}): {
       error:
         battle.scenarioId === CUSTOM_SCENARIO_ID
           ? 'Pick at least one enemy for Custom Battle'
-          : 'Unknown scenario',
+          : battle.scenarioId === DUEL_SCENARIO_ID
+            ? 'Pick an opponent from your roster'
+            : 'Unknown scenario',
     }
   }
 

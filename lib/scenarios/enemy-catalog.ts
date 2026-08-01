@@ -2,6 +2,7 @@ import type { CombatAttrs } from '@/lib/sim/types'
 import type { ScenarioEnemy } from './types'
 
 export const CUSTOM_SCENARIO_ID = 'custom' as const
+export const DUEL_SCENARIO_ID = 'duel' as const
 
 export type EnemyKindId =
   | 'gorilla'
