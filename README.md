@@ -2,7 +2,9 @@
 
 PolyMe is a playful character builder and battle setup app. Guests can build
 characters and keep them in the browser. Signing in adds a cloud roster and
-unlocks Character Forge, the AI character creator.
+unlocks Character Forge, the AI character creator. Character Forge is limited to
+three admitted create or refine requests per signed-in account every rolling 24
+hours; manual character creation remains available to guests.
 
 ## Local development
 
@@ -29,7 +31,8 @@ NEON_AUTH_COOKIE_SECRET= # openssl rand -base64 32
 
 Configure the deployed app URL in Neon Auth/Google OAuth as the callback origin
 for the `/api/auth` route. The managed `neon_auth` schema remains owned by Neon
-Auth; the app migration only creates `public.characters`.
+Auth; app migrations create the `public.characters` and Character Forge usage
+tables.
 
 Apply the app schema to the selected Neon database:
 

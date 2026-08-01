@@ -8,11 +8,13 @@ import {
   characterRateLimiter,
   characterRateLimitKey,
 } from '@/lib/ai/rate-limit';
+import { consumeCharacterAiQuota } from '@/lib/ai/quota';
 import {
   InvalidJsonBodyError,
   JsonBodyTooLargeError,
   readBoundedJsonBody,
 } from '@/lib/ai/request-body';
+import { characterGenerationRequestSchema } from '@/lib/ai/schemas';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -23,9 +25,10 @@ function jsonError(
   error: string,
   status: number,
   headers?: Record<string, string>,
+  code?: string,
 ): Response {
   return Response.json(
-    { error },
+    { error, ...(code ? { code } : {}) },
     {
       status,
       headers: {
@@ -79,15 +82,6 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError('Character request is too large.', 413);
   }
 
-  const rateLimit = characterRateLimiter.check(
-    characterRateLimitKey(request, user.id),
-  );
-  if (!rateLimit.allowed) {
-    return jsonError('Too many character requests. Please try again shortly.', 429, {
-      'Retry-After': String(rateLimit.retryAfterSeconds),
-    });
-  }
-
   let body: unknown;
   try {
     body = await readBoundedJsonBody(request, MAX_REQUEST_BYTES);
@@ -105,9 +99,46 @@ export async function POST(request: Request): Promise<Response> {
     return jsonError('Invalid character request.', 400);
   }
 
+  const parsedRequest = characterGenerationRequestSchema.safeParse(body);
+  if (!parsedRequest.success) {
+    return jsonError('Invalid character request.', 400);
+  }
+
+  const rateLimit = characterRateLimiter.check(
+    characterRateLimitKey(request, user.id),
+  );
+  if (!rateLimit.allowed) {
+    return jsonError('Too many character requests. Please try again shortly.', 429, {
+      'Retry-After': String(rateLimit.retryAfterSeconds),
+    });
+  }
+
+  let quota: Awaited<ReturnType<typeof consumeCharacterAiQuota>>;
+  try {
+    quota = await consumeCharacterAiQuota(user.id);
+  } catch {
+    return jsonError(
+      'Character Forge is temporarily unavailable. Please try again later.',
+      503,
+      undefined,
+      'AI_QUOTA_UNAVAILABLE',
+    );
+  }
+
+  if (!quota.allowed) {
+    return jsonError(
+      'Character Forge request limit reached. Please try again later.',
+      429,
+      { 'Retry-After': String(quota.retryAfterSeconds) },
+      'AI_QUOTA_EXCEEDED',
+    );
+  }
+
   try {
     return Response.json(
-      await generateCharacterDraft(body, { abortSignal: request.signal }),
+      await generateCharacterDraft(parsedRequest.data, {
+        abortSignal: request.signal,
+      }),
     );
   } catch (error) {
     if (request.signal.aborted || isAbortError(error)) {

@@ -1,5 +1,6 @@
 import {
   index,
+  integer,
   jsonb,
   pgTable,
   text,
@@ -40,3 +41,12 @@ export const characters = pgTable(
     index('characters_user_updated_idx').on(table.userId, table.updatedAt),
   ],
 );
+
+export const characterAiUsage = pgTable('character_ai_usage', {
+  userId: text('user_id').primaryKey(),
+  windowStartedAt: timestamp('window_started_at', {
+    withTimezone: true,
+    mode: 'date',
+  }).notNull(),
+  requestCount: integer('request_count').notNull().default(0),
+});

@@ -7,6 +7,13 @@ const mockRequireUser = vi.hoisted(() =>
     email: 'test@example.com',
   }),
 );
+const mockConsumeCharacterAiQuota = vi.hoisted(() =>
+  vi.fn().mockResolvedValue({
+    allowed: true,
+    remaining: 2,
+    resetAt: new Date('2030-01-02T00:00:00.000Z'),
+  }),
+);
 
 vi.mock('@/lib/auth/server', () => ({
   requireUser: mockRequireUser,
@@ -24,6 +31,9 @@ vi.mock('@/lib/auth/server', () => ({
     }
     return null;
   },
+}));
+vi.mock('@/lib/ai/quota', () => ({
+  consumeCharacterAiQuota: mockConsumeCharacterAiQuota,
 }));
 import { computeCombatAttrs, computeMeLO, OUTFIT_COLORS } from '@/lib/avatar';
 import { defaultAvatarConfig } from '@/lib/avatar/defaults';
@@ -48,6 +58,11 @@ afterEach(() => {
     id: 'test-user',
     name: 'Test User',
     email: 'test@example.com',
+  });
+  mockConsumeCharacterAiQuota.mockReset().mockResolvedValue({
+    allowed: true,
+    remaining: 2,
+    resetAt: new Date('2030-01-02T00:00:00.000Z'),
   });
   if (originalProvider === undefined) delete process.env.POLYME_CHARACTER_AI_PROVIDER;
   else process.env.POLYME_CHARACTER_AI_PROVIDER = originalProvider;
@@ -177,6 +192,93 @@ describe('Character Forge contracts', () => {
       error: 'Sign in is required for this action.',
       code: 'AUTH_REQUIRED',
     });
+    expect(mockConsumeCharacterAiQuota).not.toHaveBeenCalled();
+  });
+
+  it('returns a durable quota response before calling the provider', async () => {
+    process.env.POLYME_CHARACTER_AI_PROVIDER = 'fixture';
+    mockConsumeCharacterAiQuota.mockResolvedValueOnce({
+      allowed: false,
+      remaining: 0,
+      resetAt: new Date('2030-01-02T00:00:00.000Z'),
+      retryAfterSeconds: 86_400,
+    });
+
+    const response = await POST(
+      new Request('http://polyme.test/api/character/generate', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-real-ip': '192.0.2.14',
+        },
+        body: JSON.stringify({ prompt: 'A tiny champion', mode: 'create' }),
+      }),
+    );
+
+    expect(response.status).toBe(429);
+    expect(response.headers.get('Retry-After')).toBe('86400');
+    expect(await response.json()).toEqual({
+      error: 'Character Forge request limit reached. Please try again later.',
+      code: 'AI_QUOTA_EXCEEDED',
+    });
+  });
+
+  it('fails closed when quota storage is unavailable', async () => {
+    process.env.POLYME_CHARACTER_AI_PROVIDER = 'fixture';
+    mockConsumeCharacterAiQuota.mockRejectedValueOnce(new Error('database down'));
+
+    const response = await POST(
+      new Request('http://polyme.test/api/character/generate', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-real-ip': '192.0.2.15',
+        },
+        body: JSON.stringify({ prompt: 'A tiny champion', mode: 'create' }),
+      }),
+    );
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Character Forge is temporarily unavailable. Please try again later.',
+      code: 'AI_QUOTA_UNAVAILABLE',
+    });
+  });
+
+  it('charges both create and refine requests through the same quota boundary', async () => {
+    process.env.POLYME_CHARACTER_AI_PROVIDER = 'fixture';
+    const baseConfig = defaultAvatarConfig();
+
+    const createResponse = await POST(
+      new Request('http://polyme.test/api/character/generate', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-real-ip': '192.0.2.16',
+        },
+        body: JSON.stringify({ prompt: 'A tiny champion', mode: 'create' }),
+      }),
+    );
+    const refineResponse = await POST(
+      new Request('http://polyme.test/api/character/generate', {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-real-ip': '192.0.2.16',
+        },
+        body: JSON.stringify({
+          prompt: 'Make the champion more colorful',
+          mode: 'refine',
+          baseConfig,
+        }),
+      }),
+    );
+
+    expect(createResponse.status).toBe(200);
+    expect(refineResponse.status).toBe(200);
+    expect(mockConsumeCharacterAiQuota).toHaveBeenCalledTimes(2);
+    expect(mockConsumeCharacterAiQuota).toHaveBeenNthCalledWith(1, 'test-user');
+    expect(mockConsumeCharacterAiQuota).toHaveBeenNthCalledWith(2, 'test-user');
   });
 
   it('rejects unsupported and oversized bodies before generation', async () => {

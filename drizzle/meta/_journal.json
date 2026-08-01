@@ -8,6 +8,13 @@
       "when": 1785529575640,
       "tag": "0000_curvy_ted_forrester",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1785554564600,
+      "tag": "0001_loving_maximus",
+      "breakpoints": true
     }
   ]
 }

@@ -62,8 +62,8 @@ function forgeErrorMessage(error: unknown): string {
     if (status === 429) {
       const retryAfterSeconds = (error as ForgeHttpError).retryAfterSeconds;
       return retryAfterSeconds
-        ? `Too many character requests. Try again in ${retryAfterSeconds}s.`
-        : message;
+        ? `Character Forge limit reached. Try again in ${formatRetryAfter(retryAfterSeconds)}.`
+        : 'Character Forge limit reached. Please try again later.';
     }
     if (
       status === 503 ||
@@ -84,6 +84,18 @@ function forgeErrorMessage(error: unknown): string {
   }
 
   return 'The Forge hit a snag. Try a shorter character brief and give it another swing.';
+}
+
+function formatRetryAfter(seconds: number): string {
+  const safeSeconds = Math.max(1, Math.ceil(seconds));
+  if (safeSeconds < 60) return `${safeSeconds}s`;
+
+  const minutes = Math.ceil(safeSeconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+
+  const hours = Math.floor(minutes / 60);
+  const remainingMinutes = minutes % 60;
+  return remainingMinutes ? `${hours}h ${remainingMinutes}m` : `${hours}h`;
 }
 
 export function CharacterCreator({
@@ -386,7 +398,7 @@ export function CharacterCreator({
               fallback={
                 <SignInPrompt
                   heading="Unlock Character Forge"
-                  body="Sign in with Google to generate and refine characters with AI. Manual creation stays open to everyone."
+                  body="Sign in with Google to generate and refine characters with AI. Character Forge allows 3 requests in a rolling 24-hour window; manual creation stays open to everyone."
                   callbackUrl="/create"
                 />
               }
