@@ -3,25 +3,34 @@
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { useMemo, useState } from 'react'
+import { ArenaPicker } from '@/components/setup/ArenaPicker'
+import { BattleBar } from '@/components/setup/BattleBar'
 import { CustomScenarioBuilder } from '@/components/setup/CustomScenarioBuilder'
+import { MatchupHero, type MatchupEnemy } from '@/components/setup/MatchupHero'
+import { ModeSelect } from '@/components/setup/ModeSelect'
 import { ScenarioPicker } from '@/components/setup/ScenarioPicker'
 import { listArenas } from '@/lib/arenas'
-import type { ArenaId } from '@/lib/arenas/types'
+import { computeMeLO } from '@/lib/avatar'
+import { buildBattleOptions, estimateOdds } from '@/lib/battle/options'
 import { launchBattle } from '@/lib/battle/launch'
 import {
-  CUSTOM_SCENARIO,
+  getEnemyCatalogEntry,
   getScenario,
   isCustomScenario,
+  listScenarios,
   totalCustomEnemyCount,
 } from '@/lib/scenarios'
-import {
-  useBattleStore,
-  type BattleMode,
-} from '@/lib/store/battle-store'
+import { useAvatarStore } from '@/lib/store/avatar-store'
+import { useBattleStore } from '@/lib/store/battle-store'
+
+function enemyLabel(nameTemplate: string): string {
+  return nameTemplate.replace(/\s*#\{n\}\s*/g, '').trim() || 'Enemy'
+}
 
 export default function SetupPage() {
   const router = useRouter()
   const arenas = useMemo(() => listArenas(), [])
+  const scenarios = useMemo(() => listScenarios(), [])
 
   const {
     scenarioId,
@@ -36,6 +45,8 @@ export default function SetupPage() {
     setCustomEnemyCount,
     toggleCustomEnemy,
   } = useBattleStore()
+
+  const avatarConfig = useAvatarStore((s) => s.config)
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -58,6 +69,76 @@ export default function SetupPage() {
 
   const customEnemyTotal = totalCustomEnemyCount(customEnemies)
   const canStart = !customMode || customEnemyTotal > 0
+
+  const melo = useMemo(() => computeMeLO(avatarConfig), [avatarConfig])
+
+  /** Live pre-fight odds for the current scenario/arena/roster — same math the battle HUD uses. */
+  const odds = useMemo(() => {
+    const options = buildBattleOptions({
+      scenarioId,
+      arenaId,
+      cloneCount: clampedCount,
+      seed: 'setup-preview',
+      avatar: avatarConfig,
+      customEnemies,
+    })
+    if (!options) return undefined
+    return estimateOdds(options.playerAttrs, options.playerCount, options.enemies)
+  }, [scenarioId, arenaId, clampedCount, avatarConfig, customEnemies])
+
+  /** Odds at each preset's own defaults, for a quick-glance chip on scenario cards. */
+  const oddsByScenario = useMemo(() => {
+    const map: Record<string, number> = {}
+    for (const s of scenarios) {
+      const options = buildBattleOptions({
+        scenarioId: s.id,
+        arenaId: s.defaultArena,
+        cloneCount: s.defaultPlayerCount,
+        seed: 'setup-preview',
+        avatar: avatarConfig,
+      })
+      if (options) {
+        map[s.id] = estimateOdds(
+          options.playerAttrs,
+          options.playerCount,
+          options.enemies,
+        )
+      }
+    }
+    return map
+  }, [scenarios, avatarConfig])
+
+  const enemies: MatchupEnemy[] = useMemo(() => {
+    if (customMode) {
+      const picks: MatchupEnemy[] = []
+      for (const pick of customEnemies) {
+        const entry = getEnemyCatalogEntry(pick.kind)
+        if (!entry) continue
+        picks.push({
+          kind: entry.kind,
+          emoji: entry.emoji,
+          label: entry.label,
+          count: pick.count,
+          hp: entry.hp,
+          attrs: entry.attrs,
+        })
+      }
+      return picks
+    }
+    return scenario.enemies.map((e) => {
+      const entry = getEnemyCatalogEntry(e.kind)
+      return {
+        kind: e.kind,
+        emoji: entry?.emoji ?? '❓',
+        // Match the name /battle will actually display (buildBattleOptions
+        // derives it the same way), not the catalog's generic label.
+        label: enemyLabel(e.nameTemplate),
+        count: e.count,
+        hp: e.hp,
+        attrs: e.attrs,
+      }
+    })
+  }, [customMode, customEnemies, scenario])
 
   const start = () => {
     setError(null)
@@ -82,9 +163,9 @@ export default function SetupPage() {
   }
 
   return (
-    <div className="min-h-full bg-[radial-gradient(ellipse_at_top,_#fff7d6_0%,_#e8f6ff_45%,_#ffe8ef_100%)] text-[var(--poly-ink)]">
-      <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 px-4 py-10 sm:px-6">
-        <header className="space-y-2">
+    <div className="flex min-h-screen flex-col bg-[radial-gradient(ellipse_at_top,_#fff7d6_0%,_#e8f6ff_45%,_#ffe8ef_100%)] text-[var(--poly-ink)]">
+      <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col gap-8 px-4 pb-8 pt-10 sm:px-6">
+        <header className="poly-fade-up space-y-2">
           <p className="text-[10px] font-black uppercase tracking-[0.2em] text-[var(--poly-ink-muted)]">
             Create → Setup
           </p>
@@ -103,13 +184,33 @@ export default function SetupPage() {
           </Link>
         </header>
 
-        <section className="space-y-3">
+        <section
+          className="poly-fade-up"
+          style={{ animationDelay: '60ms' }}
+        >
+          <MatchupHero
+            scenarioTitle={scenario.title}
+            scenarioBlurb={scenario.blurb}
+            tips={customMode ? undefined : scenario.tips}
+            cloneCount={clampedCount}
+            meloScore={melo.score}
+            meloLabel={melo.label}
+            odds={odds}
+            enemies={enemies}
+          />
+        </section>
+
+        <section
+          className="poly-fade-up space-y-3"
+          style={{ animationDelay: '120ms' }}
+        >
           <h2 className="text-xs font-black uppercase tracking-wider text-[var(--poly-ink-muted)]">
             Scenario
           </h2>
           <ScenarioPicker
             scenarioId={scenarioId}
             onSelect={onSelectScenario}
+            oddsByScenario={oddsByScenario}
           />
           {customMode ? (
             <CustomScenarioBuilder
@@ -120,40 +221,25 @@ export default function SetupPage() {
           ) : null}
         </section>
 
-        <section className="space-y-3">
+        <section
+          className="poly-fade-up space-y-3"
+          style={{ animationDelay: '160ms' }}
+        >
           <h2 className="text-xs font-black uppercase tracking-wider text-[var(--poly-ink-muted)]">
             Arena
           </h2>
-          <div className="grid grid-cols-3 gap-3">
-            {arenas.map((a) => {
-              const selected = a.id === arenaId
-              return (
-                <button
-                  key={a.id}
-                  type="button"
-                  onClick={() => setArenaId(a.id as ArenaId)}
-                  className={`flex flex-col items-center gap-2 rounded-2xl border-[3px] border-[var(--poly-ink)] px-3 py-4 shadow-[3px_3px_0_var(--poly-ink)] transition ${
-                    selected
-                      ? 'bg-[var(--poly-sky)]'
-                      : 'bg-white hover:bg-[var(--poly-banana)]/40'
-                  }`}
-                >
-                  <span className="text-3xl" aria-hidden>
-                    {a.thumbnailEmoji}
-                  </span>
-                  <span className="text-sm font-bold">{a.name}</span>
-                </button>
-              )
-            })}
-          </div>
-          {customMode ? (
-            <p className="text-xs font-semibold text-[var(--poly-ink-muted)]">
-              Custom default: {CUSTOM_SCENARIO.defaultArena} — switch anytime.
-            </p>
-          ) : null}
+          <ArenaPicker
+            arenas={arenas}
+            arenaId={arenaId}
+            onSelect={setArenaId}
+            recommendedBadge={scenario.bestArenaBadge}
+          />
         </section>
 
-        <section className="space-y-3">
+        <section
+          className="poly-fade-up space-y-3"
+          style={{ animationDelay: '200ms' }}
+        >
           <div className="flex items-end justify-between">
             <h2 className="text-xs font-black uppercase tracking-wider text-[var(--poly-ink-muted)]">
               Clone count
@@ -168,60 +254,34 @@ export default function SetupPage() {
             max={scenario.cloneCountMax}
             value={clampedCount}
             onChange={(e) => setCloneCount(Number(e.target.value))}
-            className="w-full accent-[var(--poly-coral)]"
+            className="poly-slider w-full"
           />
           <p className="text-xs font-semibold text-[var(--poly-ink-muted)]">
             {scenario.cloneCountMin}–{scenario.cloneCountMax}
           </p>
         </section>
 
-        <section className="space-y-3">
+        <section
+          className="poly-fade-up space-y-3"
+          style={{ animationDelay: '240ms' }}
+        >
           <h2 className="text-xs font-black uppercase tracking-wider text-[var(--poly-ink-muted)]">
             Mode
           </h2>
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                { id: 'auto', label: 'Auto' },
-                { id: 'hybrid', label: 'Take Control' },
-              ] as { id: BattleMode; label: string }[]
-            ).map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setBattleMode(m.id)}
-                className={`rounded-xl border-[3px] border-[var(--poly-ink)] px-4 py-2.5 text-sm font-black shadow-[2px_2px_0_var(--poly-ink)] transition ${
-                  battleMode === m.id
-                    ? 'bg-[var(--poly-coral)] text-white'
-                    : 'bg-white hover:bg-[var(--poly-banana)]/50'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
-          </div>
-          <p className="text-sm font-semibold text-[var(--poly-ink-muted)]">
-            {battleMode === 'auto'
-              ? 'Sim runs instantly — watch the replay.'
-              : 'WASD to move, Space to attack. Crown marks your unit.'}
-          </p>
+          <ModeSelect mode={battleMode} onSelect={setBattleMode} />
         </section>
-
-        {error ? (
-          <p className="text-sm font-bold text-[var(--poly-coral-deep)]" role="alert">
-            {error}
-          </p>
-        ) : null}
-
-        <button
-          type="button"
-          disabled={busy || !canStart}
-          onClick={start}
-          className="rounded-2xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-sky)] px-6 py-4 text-lg font-black shadow-[4px_4px_0_var(--poly-ink)] transition hover:translate-x-0.5 hover:translate-y-0.5 hover:shadow-[2px_2px_0_var(--poly-ink)] disabled:opacity-60"
-        >
-          {busy ? 'Starting…' : 'Start Battle'}
-        </button>
       </div>
+
+      <BattleBar
+        scenarioTitle={scenario.title}
+        arenaName={arenas.find((a) => a.id === arenaId)?.name ?? ''}
+        cloneCount={clampedCount}
+        odds={odds}
+        busy={busy}
+        disabled={!canStart}
+        error={error}
+        onStart={start}
+      />
     </div>
   )
 }

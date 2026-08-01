@@ -94,7 +94,7 @@ export function CustomScenarioBuilder({
                     onChange={(e) =>
                       onSetCount(entry.kind, Number(e.target.value))
                     }
-                    className="w-full accent-[var(--poly-coral)]"
+                    className="poly-slider w-full"
                   />
                   <p className="text-[10px] font-semibold text-[var(--poly-ink-muted)]">
                     1–{entry.countMax}
