@@ -43,6 +43,30 @@ export default function Home() {
 
         {/* Hero copy — brand first, one job */}
         <div className="relative z-10 mx-auto flex w-full max-w-6xl flex-1 flex-col justify-end px-6 pb-14 pt-24 sm:justify-center sm:px-10 sm:pb-16 sm:pt-16 lg:justify-center">
+          <div
+            aria-hidden
+            className="poly-float pointer-events-none absolute inset-x-0 bottom-2 z-10 hidden -translate-y-1 flex-col items-center gap-1 text-[var(--poly-ink-muted)] sm:flex"
+            style={{ animationDelay: '1.1s' }}
+          >
+            <span className="text-[10px] font-black uppercase tracking-[0.25em]">
+              More chaos below
+            </span>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              className="opacity-70"
+            >
+              <path
+                d="M2 5l6 6 6-6"
+                stroke="currentColor"
+                strokeWidth="2.5"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+          </div>
           <div className="max-w-xl lg:max-w-[28rem]">
             <div className="poly-fade-up mb-5 flex items-center gap-3">
               <PolyMark
@@ -108,31 +132,6 @@ export default function Home() {
               </div>
             ))}
           </div>
-        </div>
-
-        <div
-          aria-hidden
-          className="poly-float pointer-events-none absolute bottom-4 left-1/2 z-10 hidden -translate-x-1/2 flex-col items-center gap-1 text-[var(--poly-ink-muted)] sm:flex"
-          style={{ animationDelay: '1.1s' }}
-        >
-          <span className="text-[10px] font-black uppercase tracking-[0.25em]">
-            More chaos below
-          </span>
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 16 16"
-            fill="none"
-            className="opacity-70"
-          >
-            <path
-              d="M2 5l6 6 6-6"
-              stroke="currentColor"
-              strokeWidth="2.5"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
         </div>
       </section>
 

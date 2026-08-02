@@ -1,34 +1,41 @@
-import type { Trait } from '@/lib/avatar';
+import { TRAITS, type Trait } from '@/lib/avatar';
 import { Reveal } from './Reveal';
 
-/** Mirrors the five traits in lib/avatar/defaults.ts; notes summarize their real melo.ts mods. */
-const TRAITS: { id: Trait; label: string; note: string }[] = [
-  {
-    id: 'caffeinated',
+/**
+ * Copy only — the trait list itself comes from lib/avatar's TRAITS, so a
+ * trait added there shows up here automatically. Notes summarize the real
+ * melo.ts combat mods; any future trait without an entry falls back to a
+ * humanized id + generic note rather than disappearing.
+ */
+const TRAIT_COPY: Partial<Record<Trait, { label: string; note: string }>> = {
+  caffeinated: {
     label: 'Caffeinated',
     note: 'Faster, twitchier, less precise.',
   },
-  {
-    id: 'stubborn',
+  stubborn: {
     label: 'Stubborn',
     note: 'Won’t back down. Won’t hurry either.',
   },
-  {
-    id: 'afraidOfBirds',
+  afraidOfBirds: {
     label: 'Afraid of Birds',
     note: 'Panics hard when the goose shows up.',
   },
-  {
-    id: 'dadJokeEnergy',
+  dadJokeEnergy: {
     label: 'Dad Joke Energy',
     note: 'Groan-powered crits.',
   },
-  {
-    id: 'clumsy',
+  clumsy: {
     label: 'Clumsy',
     note: 'Maximum chaos, minimum precision.',
   },
-];
+};
+
+function humanizeTraitId(id: string): string {
+  return id
+    .replace(/([A-Z])/g, ' $1')
+    .replace(/^./, (c) => c.toUpperCase())
+    .trim();
+}
 
 export function HomeChaosTraits() {
   return (
@@ -52,18 +59,21 @@ export function HomeChaosTraits() {
           </p>
         </Reveal>
         <div className="mt-10 flex flex-wrap gap-3">
-          {TRAITS.map((trait, i) => (
-            <Reveal key={trait.id} delay={i * 0.06}>
-              <div className="rounded-2xl border-[3px] border-[var(--poly-paper)] px-4 py-3 transition-colors duration-200 hover:bg-[var(--poly-paper)] hover:text-[var(--poly-ink)]">
-                <p className="font-display text-sm font-bold">
-                  {trait.label}
-                </p>
-                <p className="mt-0.5 text-xs font-semibold opacity-70">
-                  {trait.note}
-                </p>
-              </div>
-            </Reveal>
-          ))}
+          {TRAITS.map((id, i) => {
+            const copy = TRAIT_COPY[id];
+            return (
+              <Reveal key={id} delay={i * 0.06}>
+                <div className="rounded-2xl border-[3px] border-[var(--poly-paper)] px-4 py-3 transition-colors duration-200 hover:bg-[var(--poly-paper)] hover:text-[var(--poly-ink)]">
+                  <p className="font-display text-sm font-bold">
+                    {copy?.label ?? humanizeTraitId(id)}
+                  </p>
+                  <p className="mt-0.5 text-xs font-semibold opacity-70">
+                    {copy?.note ?? 'A new comedy trait enters the roster.'}
+                  </p>
+                </div>
+              </Reveal>
+            );
+          })}
         </div>
       </div>
     </section>
