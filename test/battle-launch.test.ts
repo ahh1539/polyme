@@ -39,6 +39,7 @@ function resetStores() {
     seed: null,
     lastResult: null,
     shareVersionBehind: false,
+    socialBattle: null,
   })
 }
 
@@ -125,6 +126,59 @@ describe('battle launch modes', () => {
   it('only allows exact replay for Auto mode', () => {
     expect(canReplayBattle('auto')).toBe(true)
     expect(canReplayBattle('hybrid')).toBe(false)
+  })
+
+  it('clears stale social context for an ordinary launch', () => {
+    const friend = rivalConfig()
+    useBattleStore.getState().setSocialBattle({
+      challengeId: 'stale-challenge',
+      acceptanceId: 'stale-acceptance',
+      mode: 'squad',
+      title: 'Old squad run',
+      description: '',
+      senderName: 'Friend',
+      senderConfig: friend,
+      senderCloneCount: 4,
+      playerSourceKey: 'you',
+      playerCloneCount: 4,
+    })
+
+    const launched = launchBattle({ seed: 'ordinary-after-social' })
+
+    expect(launched.ok).toBe(true)
+    expect(useBattleStore.getState().socialBattle).toBeNull()
+    if (!launched.ok) return
+    expect(launched.result?.units.filter((unit) => unit.team === 'player')).toHaveLength(20)
+    expect(launched.result?.units.every((unit) => unit.squadId == null)).toBe(true)
+  })
+
+  it('keeps social context only when the launch opts into it', () => {
+    const friend = rivalConfig()
+    const socialBattle = {
+      challengeId: 'explicit-challenge',
+      acceptanceId: 'explicit-acceptance',
+      mode: 'duel' as const,
+      title: 'Explicit rivalry',
+      description: '',
+      senderName: 'Friend',
+      senderConfig: friend,
+      senderCloneCount: 4,
+      playerSourceKey: 'you',
+      playerCloneCount: 4,
+    }
+    useBattleStore.setState({
+      scenarioId: 'duel',
+      cloneCount: 4,
+      opponentConfig: friend,
+      opponentCloneCount: 4,
+    })
+
+    const launched = launchBattle({ seed: 'explicit-social', socialBattle })
+
+    expect(launched.ok).toBe(true)
+    expect(useBattleStore.getState().socialBattle?.challengeId).toBe(
+      'explicit-challenge',
+    )
   })
 })
 

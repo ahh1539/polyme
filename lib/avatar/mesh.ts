@@ -1,5 +1,9 @@
 import type { BodyType, Build, MeshParams, QuickStats } from './types';
 
+export const AVATAR_REFERENCE_HEIGHT_CM = 175;
+export const AVATAR_MIN_HEIGHT_CM = 140;
+export const AVATAR_MAX_HEIGHT_CM = 210;
+
 function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
 }
@@ -29,9 +33,14 @@ const BODY_MESH: Record<
  * Head stays relatively large for silhouette readability at army scale.
  */
 export function avatarToMeshParams(quick: QuickStats): MeshParams {
-  const height = clamp(quick.heightCm, 140, 210);
-  // 140 → ~0.82, 175 → 1, 210 → ~1.18
-  const heightScale = 0.82 + ((height - 140) / 70) * 0.36;
+  const height = clamp(
+    quick.heightCm,
+    AVATAR_MIN_HEIGHT_CM,
+    AVATAR_MAX_HEIGHT_CM,
+  );
+  // Keep height as an explicit uniform scale so the same value affects the
+  // actual battle mesh, previews, and saved-character cards consistently.
+  const heightScale = height / AVATAR_REFERENCE_HEIGHT_CM;
 
   const build = BUILD_MESH[quick.build];
   const body = BODY_MESH[quick.bodyType];
@@ -42,9 +51,10 @@ export function avatarToMeshParams(quick: QuickStats): MeshParams {
     age < 16 ? 0.085 : age < 40 ? 0.055 : age < 65 ? 0.04 : 0.028;
   const postureLean = age < 50 ? 0 : clamp((age - 50) / 80, 0, 0.12);
 
-  // Keep head readable: inverse soft scale vs height so tall figs aren't tiny-headed.
+  // Keep heads readable without hiding the physical height difference in the
+  // proportions themselves. The outer heightScale handles the real size.
   const headScale = clamp(
-    (body.headScale ?? 1) * (1.08 - (heightScale - 1) * 0.25),
+    (body.headScale ?? 1) * 1.08,
     0.88,
     1.22,
   );
@@ -52,8 +62,9 @@ export function avatarToMeshParams(quick: QuickStats): MeshParams {
   return {
     bodyType: quick.bodyType,
     build: quick.build,
-    legsY: round3((body.legsY ?? 1) * heightScale),
-    torsoY: round3((body.torsoY ?? 1) * (0.92 + (heightScale - 0.82) * 0.55)),
+    heightScale: round3(heightScale),
+    legsY: round3(body.legsY ?? 1),
+    torsoY: round3(body.torsoY ?? 1),
     torsoXZ: round3(build.torsoXZ * (body.torsoXZ ?? 1)),
     limbThickness: round3(
       build.limbThickness * (body.limbThickness ?? 1),

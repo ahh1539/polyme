@@ -43,6 +43,7 @@ export type {
   MoralePayload,
   MovePayload,
   PlayerIntent,
+  PlayerWave,
   SpawnPayload,
   TeamId,
   UnitState,

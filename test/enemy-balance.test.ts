@@ -7,9 +7,15 @@ import {
 } from '@/lib/avatar'
 import {
   ENEMY_CATALOG,
+  ENEMY_DEFS,
+  FALLBACK_ENEMY_VISUAL,
+  getEnemyVisual,
+} from '@/lib/enemies'
+import {
   SCENARIOS,
   getScenario,
   customEnemiesToScenario,
+  resolveScenarioEnemies,
 } from '@/lib/scenarios'
 import { runBattle } from '@/lib/sim'
 import type { ArenaId } from '@/lib/arenas/types'
@@ -85,11 +91,13 @@ function winCounts(
 }
 
 describe('enemy catalog balance', () => {
-  it('exposes the bear as a custom enemy and keeps preset gorillas in sync', () => {
+  it('exposes the bear as a custom enemy and resolves preset gorillas from the registry', () => {
     const bear = entry('bear')
     const gorilla = entry('gorilla')
-    const preset = getScenario('gorillas')?.enemies[0]
-    const bearWave = customEnemiesToScenario([{ kind: 'bear', count: 1 }])[0]
+    const preset = resolveScenarioEnemies(getScenario('gorillas')?.enemies ?? [])[0]
+    const bearWave = resolveScenarioEnemies(
+      customEnemiesToScenario([{ kind: 'bear', count: 1 }]),
+    )[0]
 
     expect(bearWave).toMatchObject({
       kind: 'bear',
@@ -101,6 +109,21 @@ describe('enemy catalog balance', () => {
       hp: gorilla.hp,
       attrs: gorilla.attrs,
     })
+  })
+
+  it('keeps every catalog enemy wired with visuals and registry integrity', () => {
+    for (const def of ENEMY_DEFS) {
+      expect(def.visual.staticParts.length).toBeGreaterThan(0)
+      expect(def.visual.targetHeight).toBeGreaterThan(0)
+      expect(getEnemyVisual(def.kind)).not.toBe(FALLBACK_ENEMY_VISUAL)
+    }
+    for (const scenario of SCENARIOS) {
+      const resolved = resolveScenarioEnemies(scenario.enemies)
+      expect(resolved.length).toBe(scenario.enemies.length)
+      for (const enemy of resolved) {
+        expect(ENEMY_CATALOG.some((e) => e.kind === enemy.kind)).toBe(true)
+      }
+    }
   })
 
   it('keeps animal ratings in the high but readable MeLO band', () => {
@@ -169,16 +192,17 @@ describe('enemy catalog balance', () => {
     }
 
     for (const scenario of SCENARIOS) {
+      const enemies = resolveScenarioEnemies(scenario.enemies).map((enemy) => ({
+        kind: enemy.kind,
+        name: enemy.nameTemplate,
+        count: enemy.count,
+        attrs: enemy.attrs,
+        hp: enemy.hp,
+      }))
       const benchmark = battleCounts(
         attrs,
         scenario.defaultPlayerCount,
-        scenario.enemies.map((enemy) => ({
-          kind: enemy.kind,
-          name: enemy.nameTemplate,
-          count: enemy.count,
-          attrs: enemy.attrs,
-          hp: enemy.hp,
-        })),
+        enemies,
         scenario.defaultArena,
         `scenario-balance-${scenario.id}`,
         200,

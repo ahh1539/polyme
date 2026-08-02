@@ -1,9 +1,22 @@
 import type { ArenaId } from '@/lib/arenas/types'
 import type { CombatAttrs } from '@/lib/sim/types'
 
+/**
+ * Scenario enemy reference. Stats resolve from the enemy registry unless
+ * explicitly overridden (attrs / hp / nameTemplate).
+ */
 export type ScenarioEnemy = {
   kind: string
-  /** Display template; `{n}` is replaced with 1-based index when spawning. */
+  count: number
+  /** Display override; `{n}` is replaced when spawning. Defaults to catalog. */
+  nameTemplate?: string
+  attrs?: CombatAttrs
+  hp?: number
+}
+
+/** Fully resolved enemy wave ready for battle options / UI. */
+export type ResolvedScenarioEnemy = {
+  kind: string
   nameTemplate: string
   count: number
   attrs: CombatAttrs

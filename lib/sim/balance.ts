@@ -1,44 +1,15 @@
 import type { CombatAttrs, EnemyWave } from './types'
+import { getEnemyCombatProfile, type CombatProfile } from '@/lib/enemies'
+
+export type { CombatProfile }
 
 const BASE_HP = 100
 const STAMINA_HP_SCALE = 1.2
 /** HP is a durability multiplier, with a soft floor and ceiling for chaff/bosses. */
 const HP_THREAT_EXPONENT = 1.6
 
-export type CombatProfile = {
-  /** Species/body-plan advantage applied to outgoing damage. */
-  damageMultiplier: number
-  /** Incoming-damage multiplier; lower means harder to hurt. */
-  damageTakenMultiplier: number
-  /** Attack cooldown multiplier; lower means more frequent attacks. */
-  attackIntervalMultiplier: number
-  /** Extra pre-fight threat not captured by human-scale attributes. */
-  threatMultiplier: number
-}
-
-const DEFAULT_COMBAT_PROFILE: CombatProfile = {
-  damageMultiplier: 1,
-  damageTakenMultiplier: 1,
-  attackIntervalMultiplier: 1,
-  threatMultiplier: 1,
-}
-
-/**
- * Human-scale attributes intentionally stay comparable and readable. Animal
- * bodies need a bounded species profile so a capped power score does not make a
- * silverback behave like a very fit person with a larger HP bar.
- */
-const COMBAT_PROFILES: Record<string, CombatProfile> = {
-  gorilla: {
-    damageMultiplier: 1.6,
-    damageTakenMultiplier: 0.75,
-    attackIntervalMultiplier: 0.9,
-    threatMultiplier: 1.7,
-  },
-}
-
 export function getCombatProfile(kind?: string): CombatProfile {
-  return COMBAT_PROFILES[kind ?? ''] ?? DEFAULT_COMBAT_PROFILE
+  return getEnemyCombatProfile(kind)
 }
 
 function clamp(n: number, min: number, max: number): number {

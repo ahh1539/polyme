@@ -24,6 +24,8 @@ export type UnitState = {
   attrs: CombatAttrs
   /** e.g. 'clone' | 'gorilla' | 'goose' */
   kind: string
+  /** Friendly-side squad identity; absent for legacy single-squad battles. */
+  squadId?: string
   kOs: number
   isPlayerControlled?: boolean
 }
@@ -43,6 +45,7 @@ export type SpawnPayload = {
   team: TeamId
   name: string
   kind: string
+  squadId?: string
   x: number
   z: number
   hp: number
@@ -139,6 +142,14 @@ export type EnemyWave = {
   hp?: number
 }
 
+export type PlayerWave = {
+  /** Stable identity used to keep allied character looks distinct. */
+  id: string
+  name: string
+  count: number
+  attrs: CombatAttrs
+}
+
 export type ArenaId = 'plains' | 'park' | 'city'
 
 export type BattleOptions = {
@@ -155,6 +166,8 @@ export type BattleOptions = {
   wildlifeFear?: number
   /** Name prefix for player clones (default "Clone"). */
   playerName?: string
+  /** Optional allied squads. When present, these replace the legacy player wave. */
+  playerWaves?: PlayerWave[]
 }
 
 export type PlayerIntent = {

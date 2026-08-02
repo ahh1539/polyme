@@ -1,5 +1,3 @@
-'use client'
-
 import { computeCombatAttrs, resolveAdvanced } from '@/lib/avatar'
 import type { AvatarConfig } from '@/lib/avatar/types'
 import type { ArenaId } from '@/lib/arenas/types'
@@ -8,11 +6,18 @@ import {
   getScenario,
   isCustomScenario,
   isDuelScenario,
+  tryResolveScenarioEnemies,
   type CustomEnemyPick,
   type ScenarioDef,
 } from '@/lib/scenarios'
 import { estimateCombatOdds } from '@/lib/sim/balance'
-import type { BattleOptions, CombatAttrs, EnemyWave } from '@/lib/sim/types'
+import type {
+  BattleOptions,
+  CombatAttrs,
+  EnemyWave,
+  PlayerWave,
+} from '@/lib/sim/types'
+import type { SocialBattleSetup } from '@/lib/store/battle-store'
 
 function enemyName(template: string): string {
   return template.replace(/\s*#\{n\}\s*/g, '').trim() || 'Enemy'
@@ -53,21 +58,63 @@ export function buildBattleOptions(args: {
   customEnemies?: CustomEnemyPick[]
   opponentConfig?: AvatarConfig | null
   opponentCloneCount?: number
+  socialBattle?: SocialBattleSetup | null
 }): BattleOptions | null {
   const scenario = getScenario(args.scenarioId)
   if (!scenario) return null
 
-  const playerAttrs = computeCombatAttrs(args.avatar)
+  const ownAttrs = computeCombatAttrs(args.avatar)
   const playerName = characterLabel(args.avatar, 'Clone')
-  const playerCount = clampCloneCount(args.cloneCount, scenario)
+  const ownCount = clampCloneCount(args.cloneCount, scenario)
+  let playerAttrs = ownAttrs
+  let playerCount = ownCount
+  let playerWaves: PlayerWave[] | undefined
+
+  if (args.socialBattle?.mode === 'squad') {
+    const companionCount = clampCloneCount(
+      args.socialBattle.senderCloneCount,
+      scenario,
+    )
+    const companionAttrs = computeCombatAttrs(args.socialBattle.senderConfig)
+    playerWaves = [
+      {
+        id: 'self',
+        name: playerName,
+        count: ownCount,
+        attrs: ownAttrs,
+      },
+      {
+        id: 'friend',
+        name: args.socialBattle.senderName || 'Friend',
+        count: companionCount,
+        attrs: companionAttrs,
+      },
+    ]
+    const total = ownCount + companionCount
+    playerCount = total
+    playerAttrs = {
+      power: (ownAttrs.power * ownCount + companionAttrs.power * companionCount) / total,
+      speed: (ownAttrs.speed * ownCount + companionAttrs.speed * companionCount) / total,
+      stamina:
+        (ownAttrs.stamina * ownCount + companionAttrs.stamina * companionCount) /
+        total,
+      grit: (ownAttrs.grit * ownCount + companionAttrs.grit * companionCount) / total,
+      chaos: (ownAttrs.chaos * ownCount + companionAttrs.chaos * companionCount) / total,
+      crit: (ownAttrs.crit * ownCount + companionAttrs.crit * companionCount) / total,
+    }
+  }
 
   let enemies: EnemyWave[]
 
   if (isDuelScenario(args.scenarioId)) {
-    const opponent = args.opponentConfig
+    const opponent = args.socialBattle?.mode === 'duel'
+      ? args.socialBattle.senderConfig
+      : args.opponentConfig
     if (!opponent) return null
     const opponentCount = clampCloneCount(
-      args.opponentCloneCount ?? scenario.defaultPlayerCount,
+      args.socialBattle?.mode === 'duel'
+        ? args.socialBattle.senderCloneCount
+        : args.opponentCloneCount ?? scenario.defaultPlayerCount,
       scenario,
     )
     enemies = [
@@ -85,7 +132,10 @@ export function buildBattleOptions(args: {
       if (enemyDefs.length === 0) return null
     }
 
-    enemies = enemyDefs.map((e) => ({
+    const resolved = tryResolveScenarioEnemies(enemyDefs)
+    if (!resolved || resolved.length === 0) return null
+
+    enemies = resolved.map((e) => ({
       kind: e.kind,
       name: enemyName(e.nameTemplate),
       count: e.count,
@@ -105,6 +155,7 @@ export function buildBattleOptions(args: {
     enemies,
     arenaId: args.arenaId,
     wildlifeFear,
+    playerWaves,
   }
 }
 

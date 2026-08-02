@@ -200,10 +200,12 @@ export function computeCombatAttrs(config: AvatarConfig): CombatAttrs {
   const withBody = mergeMods(withBuild, BODY_MOD[quick.bodyType]);
   const withAge = mergeMods(withBody, ageFlavor(quick.age));
 
-  // Mild height flavor: taller → reach/speed, shorter → denser power (tiny).
+  // Absolute (non-weight-class) combat: taller ≈ more mass, reach, and stride.
+  // Keep the swing small — fitness and age dominate; height is a mild nudge.
   const heightNorm = (clamp(quick.heightCm, 140, 210) - 175) / 35;
-  withAge.speed += heightNorm * 4;
-  withAge.power -= heightNorm * 3;
+  withAge.power += heightNorm * 0.7;
+  withAge.speed += heightNorm * 0.4;
+  withAge.crit += heightNorm * 0.25;
 
   const adv = resolveAdvanced(config);
   const withAdv = applyAdvanced(withAge, adv);

@@ -56,6 +56,7 @@ type VisualUnit = {
   id: string
   team: 'player' | 'enemy'
   kind: string
+  squadId?: string
   name: string
   x: number
   z: number
@@ -113,6 +114,8 @@ type BattleUnitsProps = {
   hairStyle?: HairStyle
   /** Enemy-team clone look (Character Duel). Falls back to player look. */
   enemyCloneLook?: CloneLook
+  /** Per-allied-squad looks used by social Squad Runs. */
+  playerCloneLooks?: Record<string, CloneLook>
   controlledUnitId?: string | null
   /** Hide the controlled unit's own mesh (first-person view). */
   firstPerson?: boolean
@@ -132,6 +135,7 @@ const EMPTY_EVENTS: BattleEvent[] = []
 /** Render scale applied to player clones — used by the FP camera for eye-height. */
 export const CLONE_RENDER_SCALE = 0.85
 export const DEFAULT_BATTLE_MESH: MeshParams = {
+  heightScale: 1,
   legsY: 1,
   torsoY: 1,
   torsoXZ: 1,
@@ -160,9 +164,9 @@ function parseUnitIdentity(id: string): {
 
 function resolveUnitMeta(
   id: string,
-  seed?: Pick<VisualUnit, 'kind' | 'team'> | null,
-): { kind: string; team: 'player' | 'enemy' } {
-  if (seed) return { kind: seed.kind, team: seed.team }
+  seed?: Pick<VisualUnit, 'kind' | 'team' | 'squadId'> | null,
+): { kind: string; team: 'player' | 'enemy'; squadId?: string } {
+  if (seed) return { kind: seed.kind, team: seed.team, squadId: seed.squadId }
   return parseUnitIdentity(id) ?? { kind: 'clone', team: 'player' }
 }
 
@@ -171,6 +175,7 @@ function applySpawn(map: Map<string, VisualUnit>, p: SpawnPayload) {
     id: p.unitId,
     team: p.team,
     kind: p.kind,
+    squadId: p.squadId,
     name: p.name,
     x: p.x,
     z: p.z,
@@ -283,6 +288,7 @@ export function BattleUnits({
   cloneColors,
   hairStyle = 'short',
   enemyCloneLook,
+  playerCloneLooks,
   controlledUnitId,
   firstPerson,
   onEventCue,
@@ -404,6 +410,7 @@ export function BattleUnits({
             id: u.id,
             team: u.team,
             kind: u.kind,
+            squadId: u.squadId,
             name: u.name,
             x: u.x,
             z: u.z,
@@ -436,6 +443,7 @@ export function BattleUnits({
           v.hp = u.hp
           v.maxHp = u.maxHp
           v.isPlayerControlled = u.isPlayerControlled
+          v.squadId = u.squadId
           if (!u.alive) {
             v.alive = false
             v.koFall = Math.min(1, v.koFall + dt * 2.4)
@@ -579,6 +587,7 @@ export function BattleUnits({
           enemyMesh={enemyMesh}
           enemyColors={enemyColors}
           enemyHairStyle={enemyHairStyle}
+          playerCloneLooks={playerCloneLooks}
           controlledUnitId={controlledUnitId}
           firstPerson={firstPerson}
         />
@@ -596,6 +605,7 @@ function UnitMesh({
   enemyMesh,
   enemyColors,
   enemyHairStyle,
+  playerCloneLooks,
   controlledUnitId,
   firstPerson,
 }: {
@@ -607,6 +617,7 @@ function UnitMesh({
   enemyMesh: MeshParams
   enemyColors: { skin: string; outfit: string; hair: string }
   enemyHairStyle: HairStyle
+  playerCloneLooks?: Record<string, CloneLook>
   controlledUnitId?: string | null
   firstPerson?: boolean
 }) {
@@ -629,9 +640,16 @@ function UnitMesh({
   const [crown, setCrown] = useState(false)
   const isClone = meta.team === 'player' || meta.kind === 'clone'
   const hideForFirstPerson = Boolean(firstPerson && controlledUnitId === id)
-  const lookMesh = meta.team === 'enemy' ? enemyMesh : mesh
-  const lookColors = meta.team === 'enemy' ? enemyColors : colors
-  const lookHair = meta.team === 'enemy' ? enemyHairStyle : hairStyle
+  const squadLook =
+    meta.team === 'player' && meta.squadId
+      ? playerCloneLooks?.[meta.squadId]
+      : undefined
+  const lookMesh =
+    meta.team === 'enemy' ? enemyMesh : squadLook?.meshParams ?? mesh
+  const lookColors =
+    meta.team === 'enemy' ? enemyColors : squadLook?.colors ?? colors
+  const lookHair =
+    meta.team === 'enemy' ? enemyHairStyle : squadLook?.hairStyle ?? hairStyle
   const teamTint = meta.team === 'enemy' ? TEAM_ENEMY_TINT : TEAM_PLAYER_TINT
 
   useFrame((_, dt) => {
@@ -641,8 +659,12 @@ function UnitMesh({
       return
     }
     // Correct frozen identity if mount raced an empty visuals map.
-    if (v.kind !== metaRef.current.kind || v.team !== metaRef.current.team) {
-      const next = { kind: v.kind, team: v.team }
+    if (
+      v.kind !== metaRef.current.kind ||
+      v.team !== metaRef.current.team ||
+      v.squadId !== metaRef.current.squadId
+    ) {
+      const next = { kind: v.kind, team: v.team, squadId: v.squadId }
       metaRef.current = next
       setMeta(next)
     }

@@ -87,6 +87,8 @@ export interface MeshParams {
   /** Source profile retained so the renderer can shape the silhouette, not just scale it. */
   bodyType?: BodyType;
   build?: Build;
+  /** Uniform world scale derived from the character's entered height. */
+  heightScale?: number;
   legsY: number;
   torsoY: number;
   torsoXZ: number;

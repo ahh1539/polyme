@@ -36,6 +36,8 @@ export type BattleCanvasProps = {
   hairStyle?: HairStyle
   /** Enemy-team clone cosmetics for Character Duel. */
   enemyCloneLook?: CloneLook
+  /** Per-allied-squad cosmetics for social Squad Runs. */
+  playerCloneLooks?: Record<string, CloneLook>
   onEventCue?: (type: EventCue) => void
   onVisualSync?: (info: VisualSyncInfo) => void
 }
@@ -127,7 +129,12 @@ function FirstPersonCamera({
     const legH = 0.38 * mesh.legsY
     const torsoH = 0.42 * mesh.torsoY
     const headS = 0.28 * mesh.headScale
-    const eyeY = (legH + torsoH + headS * 0.55) * CLONE_RENDER_SCALE
+    const heightScale =
+      Number.isFinite(mesh.heightScale) && (mesh.heightScale ?? 0) > 0
+        ? mesh.heightScale!
+        : 1
+    const eyeY =
+      (legH + torsoH + headS * 0.55) * CLONE_RENDER_SCALE * heightScale
 
     state.camera.position.set(u.x, eyeY, u.z)
     lookTarget.current.set(
@@ -157,6 +164,7 @@ function SceneInner(props: BattleCanvasProps) {
     cloneColors,
     hairStyle,
     enemyCloneLook,
+    playerCloneLooks,
     onEventCue,
     onVisualSync,
   } = props
@@ -176,6 +184,7 @@ function SceneInner(props: BattleCanvasProps) {
         cloneColors={cloneColors}
         hairStyle={hairStyle}
         enemyCloneLook={enemyCloneLook}
+        playerCloneLooks={playerCloneLooks}
         controlledUnitId={controlledUnitId}
         firstPerson={firstPerson}
         onEventCue={onEventCue}

@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { SignInPrompt } from './SignInPrompt'
 import { useAuth } from './AuthProvider'
+import { ProfileAvatar } from '@/components/profile/ProfileAvatar'
 import { useSavedCharactersStore } from '@/lib/store/saved-characters-store'
 
 function syncBadge(status: string): { label: string; className: string } {
@@ -66,7 +67,6 @@ export function AccountPanel() {
 
   if (!user) return null
 
-  const initial = user.name.trim().charAt(0).toUpperCase() || 'P'
   const badge = syncBadge(syncStatus)
   const handleSignOut = async () => {
     setError(null)
@@ -99,18 +99,7 @@ export function AccountPanel() {
       </div>
       <div className="flex flex-col gap-4 rounded-2xl border-[3px] border-[var(--poly-ink)] bg-white/90 p-4 shadow-[4px_4px_0_var(--poly-ink)] sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          {user.image ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={user.image}
-              alt=""
-              className="size-11 rounded-xl border-[3px] border-[var(--poly-ink)] object-cover"
-            />
-          ) : (
-            <span className="grid size-11 place-items-center rounded-xl border-[3px] border-[var(--poly-ink)] bg-[var(--poly-banana)] font-display text-xl font-bold">
-              {initial}
-            </span>
-          )}
+          <ProfileAvatar image={user.image} name={user.name} />
           <div className="min-w-0">
             <p className="truncate font-display text-lg font-bold text-[var(--poly-ink)]">
               {user.name}

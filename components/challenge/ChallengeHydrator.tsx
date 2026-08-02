@@ -48,6 +48,9 @@ export function ChallengeHydrator({
     let resolvedScenario = scenario
     let requestedCloneCount: number | undefined
 
+    // Share links are the legacy, non-account challenge path. Never let a
+    // previously accepted social card hitch a ride into this battle.
+    useBattleStore.getState().clearSocialBattle()
     useBattleStore.getState().setShareVersionBehind(false)
 
     if (p) {

@@ -5,6 +5,10 @@ import {
   type ArenaObstacle,
 } from './arena-obstacles'
 import { getArenaModifiers } from './arena-modifiers'
+import {
+  enemyIsSkirmisher,
+  enemyTriggersWildlifeFear,
+} from '@/lib/enemies'
 import { estimateCombatOdds, getCombatProfile } from './balance'
 import { createSeededRng, type SeededRng } from './seeded-rng'
 import type {
@@ -16,6 +20,7 @@ import type {
   CombatAttrs,
   LiveBattle,
   PlayerIntent,
+  PlayerWave,
   TeamId,
   UnitState,
 } from './types'
@@ -138,6 +143,7 @@ function spawnSide(
   obstacles: readonly ArenaObstacle[],
   rng: SeededRng,
   idStart: number,
+  squadId?: string,
 ): InternalUnit[] {
   const half = arenaSize * 0.5
   const sideX = team === 'player' ? -half * 0.55 : half * 0.55
@@ -159,7 +165,9 @@ function spawnSide(
     z = clamp(cleared.z, -half + 0.5, half - 0.5)
     const maxHp = unitMaxHp(attrs, hp)
     const num = i + 1
-    const id = `${team}-${kind}-${idStart + i}`
+    const id = squadId
+      ? `${team}-${squadId}-${kind}-${idStart + i}`
+      : `${team}-${kind}-${idStart + i}`
     const idHash = unitIdHash(id)
     units.push({
       id,
@@ -172,6 +180,7 @@ function spawnSide(
       alive: true,
       attrs: { ...attrs },
       kind,
+      squadId,
       kOs: 0,
       isPlayerControlled: false,
       idHash,
@@ -281,10 +290,7 @@ function personalityFor(
   const speed = attrs.speed - jitter * 0.25
   const grit = attrs.grit + ((h % 7) - 3)
   const chaos = attrs.chaos + ((h % 11) - 5)
-  const skirmisher =
-    kind === 'goose' ||
-    kind === 'athlete' ||
-    speed >= 62
+  const skirmisher = enemyIsSkirmisher(kind) || speed >= 62
   const brawler = !skirmisher && power >= 56 && speed < 58
 
   return {
@@ -465,7 +471,7 @@ function chooseTarget(
 
 /** Preferred stand-off: kiters stay near attack edge; tanks walk in. */
 function preferredRange(unit: InternalUnit, style: Personality): number {
-  if (style.skirmisher || unit.kind === 'goose' || unit.kind === 'athlete') {
+  if (style.skirmisher) {
     return ATTACK_RANGE * 0.95
   }
   if (style.brawler) return ATTACK_RANGE * 0.22
@@ -473,8 +479,8 @@ function preferredRange(unit: InternalUnit, style: Personality): number {
   return ATTACK_RANGE * 0.3
 }
 
-function isKiter(unit: InternalUnit, style: Personality): boolean {
-  return style.skirmisher || unit.kind === 'goose' || unit.kind === 'athlete'
+function isKiter(_unit: InternalUnit, style: Personality): boolean {
+  return style.skirmisher
 }
 
 /** Side-offset around target from unit id — pile-ons look like a surround. */
@@ -1032,6 +1038,7 @@ function snapshotUnit(u: InternalUnit): UnitState {
     alive: u.alive,
     attrs: { ...u.attrs },
     kind: u.kind,
+    squadId: u.squadId,
     kOs: u.kOs,
     isPlayerControlled: u.isPlayerControlled,
   }
@@ -1063,6 +1070,7 @@ function syncUnitSnapshots(
     snapshot.z = source.z
     snapshot.alive = source.alive
     snapshot.kind = source.kind
+    snapshot.squadId = source.squadId
     snapshot.kOs = source.kOs
     snapshot.isPlayerControlled = source.isPlayerControlled
     snapshot.attrs.power = source.attrs.power
@@ -1154,35 +1162,115 @@ function buildResult(ctx: SimContext): BattleResult {
   }
 }
 
+function weightedPlayerAttrs(waves: readonly { count: number; attrs: CombatAttrs }[]): CombatAttrs {
+  const total = Math.max(
+    1,
+    waves.reduce((sum, wave) => sum + Math.max(0, wave.count), 0),
+  )
+  const keys: (keyof CombatAttrs)[] = [
+    'power',
+    'speed',
+    'stamina',
+    'grit',
+    'chaos',
+    'crit',
+  ]
+  const result = {} as CombatAttrs
+  for (const key of keys) {
+    result[key] =
+      waves.reduce(
+        (sum, wave) => sum + Math.max(0, wave.count) * wave.attrs[key],
+        0,
+      ) / total
+  }
+  return result
+}
+
+function resolvePlayerWaves(options: BattleOptions): PlayerWave[] {
+  const custom = options.playerWaves?.filter(
+    (wave) =>
+      wave &&
+      typeof wave.id === 'string' &&
+      wave.id.length > 0 &&
+      typeof wave.name === 'string' &&
+      wave.name.trim().length > 0 &&
+      Number.isFinite(wave.count) &&
+      wave.count > 0,
+  )
+  if (custom && custom.length > 0) {
+    return custom.map((wave) => ({
+      ...wave,
+      count: Math.max(0, Math.floor(wave.count)),
+      name: wave.name.trim(),
+      attrs: { ...wave.attrs },
+    }))
+  }
+  return [
+    {
+      id: 'self',
+      name:
+        typeof options.playerName === 'string' && options.playerName.trim()
+          ? options.playerName.trim()
+          : 'Clone',
+      count: Math.max(0, Math.floor(options.playerCount)),
+      attrs: { ...options.playerAttrs },
+    },
+  ]
+}
+
+function hasCustomPlayerWaves(options: BattleOptions): boolean {
+  return Boolean(
+    options.playerWaves?.some(
+      (wave) =>
+        wave &&
+        typeof wave.id === 'string' &&
+        wave.id.length > 0 &&
+        typeof wave.name === 'string' &&
+        wave.name.trim().length > 0 &&
+        Number.isFinite(wave.count) &&
+        wave.count > 0,
+    ),
+  )
+}
+
 function initContext(options: BattleOptions): SimContext {
   const maxTicks = options.maxTicks ?? DEFAULT_MAX_TICKS
   const arenaSize = options.arenaSize ?? DEFAULT_ARENA_SIZE
   const mods = getArenaModifiers(options.arenaId)
   const obstacles = getArenaObstacles(options.arenaId)
   const rng = createSeededRng(options.seed)
+  const playerWaves = resolvePlayerWaves(options)
+  const usesCustomPlayerWaves = hasCustomPlayerWaves(options)
+  const playerAttrs = weightedPlayerAttrs(playerWaves)
+  const playerCount = playerWaves.reduce(
+    (sum, wave) => sum + Math.max(0, wave.count),
+    0,
+  )
   const odds = estimateCombatOdds(
-    options.playerAttrs,
-    options.playerCount,
+    playerAttrs,
+    playerCount,
     options.enemies,
   )
 
-  const playerName =
-    typeof options.playerName === 'string' && options.playerName.trim()
-      ? options.playerName.trim()
-      : 'Clone'
-
-  const playerUnits = spawnSide(
-    'player',
-    'clone',
-    playerName,
-    Math.max(0, options.playerCount),
-    options.playerAttrs,
-    undefined,
-    arenaSize,
-    obstacles,
-    rng,
-    0,
-  )
+  const playerUnits: InternalUnit[] = []
+  let playerIdOffset = 0
+  for (const wave of playerWaves) {
+    const spawned = spawnSide(
+      'player',
+      'clone',
+      wave.name,
+      wave.count,
+      wave.attrs,
+      undefined,
+      arenaSize,
+      obstacles,
+      rng,
+      playerIdOffset,
+      usesCustomPlayerWaves ? wave.id : undefined,
+    )
+    playerIdOffset += wave.count
+    playerUnits.push(...spawned)
+  }
 
   const enemyUnits: InternalUnit[] = []
   let idOffset = 0
@@ -1204,8 +1292,10 @@ function initContext(options: BattleOptions): SimContext {
   }
 
   const units = [...playerUnits, ...enemyUnits]
-  const hasGoose = options.enemies.some((e) => e.kind === 'goose')
-  const avgPlayerGrit = options.playerAttrs.grit
+  const hasGoose = options.enemies.some((e) =>
+    enemyTriggersWildlifeFear(e.kind),
+  )
+  const avgPlayerGrit = playerAttrs.grit
   const wildlifeFear =
     options.wildlifeFear != null
       ? clamp(options.wildlifeFear, 0, 1)
@@ -1240,6 +1330,7 @@ function initContext(options: BattleOptions): SimContext {
       team: u.team,
       name: u.name,
       kind: u.kind,
+      squadId: u.squadId,
       x: u.x,
       z: u.z,
       hp: u.hp,

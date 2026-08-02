@@ -43,6 +43,9 @@ export function HomeCTAs() {
             Create your PolyMe
           </Link>
         )}
+        <Link href="/friends" className={secondaryClass}>
+          Play with friends
+        </Link>
       </div>
       {hasRoster ? (
         <p
