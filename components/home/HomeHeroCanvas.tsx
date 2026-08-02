@@ -336,15 +336,29 @@ function HeroFallback() {
 
 export function HomeHeroCanvas() {
   const figs = useHeroArmyFigs();
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [inView, setInView] = useState(true);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      ([entry]) => setInView(entry.isIntersecting),
+      { threshold: 0 },
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   return (
-    <div className="relative h-full w-full overflow-hidden">
+    <div ref={containerRef} className="relative h-full w-full overflow-hidden">
       <Suspense fallback={<HeroFallback />}>
         <Canvas
           shadows="percentage"
           camera={{ position: [3.9, 2.05, 4.5], fov: 36, near: 0.1, far: 40 }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
           dpr={[1, 1.75]}
+          frameloop={inView ? 'always' : 'never'}
           className="h-full w-full touch-none"
           style={{ background: 'transparent' }}
         >
