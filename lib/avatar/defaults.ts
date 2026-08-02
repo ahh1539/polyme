@@ -40,7 +40,7 @@ export const OUTFIT_COLORS = [
 const BODY_TYPES: BodyType[] = ['bean', 'brick', 'lanky', 'tank'];
 const BUILDS: Build[] = ['slim', 'average', 'stocky', 'tank'];
 const FITNESS: Fitness[] = ['couch', 'casual', 'active', 'beast'];
-const TRAITS: Trait[] = [
+export const TRAITS: Trait[] = [
   'caffeinated',
   'stubborn',
   'afraidOfBirds',
