@@ -41,6 +41,10 @@ export function getAuth(): NeonAuth | null {
     cookies: {
       secret,
       sessionDataTtl: 300,
+      // OAuth returns from Google as a top-level cross-site navigation. The
+      // challenge cookie must survive that hop so Neon can exchange the
+      // verifier for the local session cookie.
+      sameSite: 'lax',
     },
     logLevel: 'silent',
   });

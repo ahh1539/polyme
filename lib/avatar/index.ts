@@ -29,4 +29,9 @@ export {
   resolveAdvanced,
 } from './melo';
 
-export { avatarToMeshParams } from './mesh';
+export {
+  AVATAR_MAX_HEIGHT_CM,
+  AVATAR_MIN_HEIGHT_CM,
+  AVATAR_REFERENCE_HEIGHT_CM,
+  avatarToMeshParams,
+} from './mesh';

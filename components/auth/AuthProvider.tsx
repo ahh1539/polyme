@@ -5,9 +5,15 @@ import {
   useCallback,
   useContext,
   useMemo,
+  useSyncExternalStore,
 } from 'react';
 import { authClient } from '@/lib/auth/client';
+import { resolveAuthStatus } from '@/lib/auth/state';
 import type { AuthState, AuthUser } from '@/lib/auth/types';
+
+const noopSubscribe = () => () => {};
+const getHydratedSnapshot = () => true;
+const getServerHydratedSnapshot = () => false;
 
 type AuthContextValue = AuthState & {
   signInWithGoogle: (callbackUrl?: string) => Promise<void>;
@@ -33,6 +39,11 @@ function mapUser(user: {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const session = authClient.useSession();
+  const hydrated = useSyncExternalStore(
+    noopSubscribe,
+    getHydratedSnapshot,
+    getServerHydratedSnapshot,
+  );
 
   const signInWithGoogle = useCallback(async (callbackUrl?: string) => {
     const result = await authClient.signIn.social({
@@ -59,13 +70,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const value = useMemo<AuthContextValue>(() => {
     const user = session.data?.user ? mapUser(session.data.user) : null;
-    const status = session.isPending
-      ? 'loading'
-      : session.error
-        ? 'unavailable'
-        : user
-          ? 'signed-in'
-          : 'signed-out';
+    const status = resolveAuthStatus({
+      hydrated,
+      isPending: session.isPending,
+      hasError: Boolean(session.error),
+      hasUser: Boolean(user),
+    });
 
     return {
       status,
@@ -75,7 +85,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       signOut,
       refreshSession,
     };
-  }, [refreshSession, session, signInWithGoogle, signOut]);
+  }, [hydrated, refreshSession, session, signInWithGoogle, signOut]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

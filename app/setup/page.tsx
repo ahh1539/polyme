@@ -2,7 +2,7 @@
 
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ArenaPicker } from '@/components/setup/ArenaPicker'
 import { BattleBar } from '@/components/setup/BattleBar'
 import { CustomScenarioBuilder } from '@/components/setup/CustomScenarioBuilder'
@@ -49,11 +49,19 @@ export default function SetupPage() {
     setOpponentCloneCount,
     setOpponentConfig,
     setBattleMode,
+    clearSocialBattle,
     setCustomEnemyCount,
     toggleCustomEnemy,
   } = useBattleStore()
 
   const avatarConfig = useAvatarStore((s) => s.config)
+
+  useEffect(() => {
+    // Setup is the boundary back into ordinary solo battles. A social card
+    // can still be replayed from its result page, which passes its context
+    // explicitly to launchBattle instead.
+    clearSocialBattle()
+  }, [clearSocialBattle])
 
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

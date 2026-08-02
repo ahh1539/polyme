@@ -14,6 +14,8 @@ export {
   FUR,
   HARD_SHELL,
   EYE_GLOSS,
+  getEnemyVisualRawHeight,
+  getEnemyVisualScale,
   METAL_ACCENT,
   RUBBER,
 } from './visual-kit'

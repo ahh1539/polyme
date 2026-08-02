@@ -5,7 +5,11 @@ import { runBattle } from '@/lib/sim'
 import type { BattleResult } from '@/lib/sim/types'
 import { CUSTOM_SCENARIO_ID, DUEL_SCENARIO_ID } from '@/lib/scenarios'
 import { useAvatarStore } from '@/lib/store/avatar-store'
-import { useBattleStore, type BattleMode } from '@/lib/store/battle-store'
+import {
+  useBattleStore,
+  type BattleMode,
+  type SocialBattleSetup,
+} from '@/lib/store/battle-store'
 
 function freshSeed() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`
@@ -16,6 +20,8 @@ export type LaunchBattleArgs = {
   reuseSeed?: boolean
   /** Override seed explicitly. */
   seed?: string
+  /** Explicit social context for this launch; omitted launches are ordinary. */
+  socialBattle?: SocialBattleSetup | null
 }
 
 export function canReplayBattle(mode: BattleMode): boolean {
@@ -34,6 +40,12 @@ export function launchBattle(args: LaunchBattleArgs = {}): {
 } | { ok: false; error: string } {
   const battle = useBattleStore.getState()
   const avatar = useAvatarStore.getState().config
+  const socialBattle = args.socialBattle ?? null
+
+  // Social context is intentionally opt-in at the launch boundary. This keeps
+  // a result-page rematch/replay explicit while making ordinary setup launches
+  // safe even if an older route left stale state behind.
+  battle.setSocialBattle(socialBattle)
 
   const seed =
     args.seed ??
@@ -50,6 +62,7 @@ export function launchBattle(args: LaunchBattleArgs = {}): {
       customEnemies: battle.customEnemies,
       opponentConfig: battle.opponentConfig,
       opponentCloneCount: battle.opponentCloneCount,
+      socialBattle,
     })
   } catch {
     return { ok: false, error: 'Could not start battle' }

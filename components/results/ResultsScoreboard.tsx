@@ -36,6 +36,8 @@ export function ResultsScoreboard({
   const cloneCount = useBattleStore((s) => s.cloneCount)
   const scenarioId = useBattleStore((s) => s.scenarioId)
   const battleMode = useBattleStore((s) => s.battleMode)
+  const socialBattle = useBattleStore((s) => s.socialBattle)
+  const clearSocialBattle = useBattleStore((s) => s.clearSocialBattle)
   const config = useAvatarStore((s) => s.config)
 
   const result = resultProp ?? storeResult
@@ -43,6 +45,12 @@ export function ResultsScoreboard({
 
   const melo = computeMeLO(config)
   const scenario = getScenario(scenarioId)
+  const totalSocialClones = socialBattle?.mode === 'squad'
+    ? cloneCount + socialBattle.senderCloneCount
+    : cloneCount
+  const cloneSummary = socialBattle?.mode === 'squad'
+    ? `You ${cloneCount} · ${socialBattle.senderName} ${socialBattle.senderCloneCount}`
+    : socialBattle?.title ?? scenario?.title ?? scenarioId
   const mvp = result.mvpUnitId
     ? result.units.find((u) => u.id === result.mvpUnitId)
     : undefined
@@ -50,7 +58,13 @@ export function ResultsScoreboard({
     result.odds != null ? Math.round(result.odds * 100) : null
   const won = result.winner === 'player'
   const outcomeLine =
-    result.winner === 'draw'
+    socialBattle?.mode === 'squad'
+      ? result.winner === 'player'
+        ? 'Two squads, one beautiful mess. You survived together.'
+        : result.winner === 'enemy'
+          ? 'The scenario held. Your friend is going to hear about this.'
+          : 'Nobody won. The team-up remains emotionally complicated.'
+      : result.winner === 'draw'
       ? 'It was a draw — chaotic energy.'
       : won
         ? 'Clones carried. Barely. Or gloriously.'
@@ -60,8 +74,12 @@ export function ResultsScoreboard({
     AudioManager.unlock()
     AudioManager.playSfx('uiClick')
     const launched = reuseSeed
-      ? launchBattle({ reuseSeed: true })
-      : launchBattle()
+      ? launchBattle({ reuseSeed: true, socialBattle })
+      : launchBattle({
+          // Social cards lock their seed so the server can verify the result.
+          reuseSeed: Boolean(socialBattle),
+          socialBattle,
+        })
     if (launched.ok) router.push('/battle')
     else router.push('/setup')
   }
@@ -80,7 +98,7 @@ export function ResultsScoreboard({
         ].join(' ')}
       >
         <p className="text-xs font-black uppercase tracking-[0.2em] opacity-80">
-          Final whistle
+          {socialBattle ? `${socialBattle.mode === 'duel' ? 'Rivalry' : 'Squad Run'} · final whistle` : 'Final whistle'}
         </p>
         <h1 className="mt-1 text-4xl font-black tracking-tight sm:text-5xl">
           {winnerLabel(result.winner)}
@@ -113,8 +131,8 @@ export function ResultsScoreboard({
         />
         <StatChip
           label="Clones fielded"
-          value={`${cloneCount}`}
-          sub={scenario?.title ?? scenarioId}
+          value={`${totalSocialClones}`}
+          sub={cloneSummary}
         />
       </div>
 
@@ -193,6 +211,7 @@ export function ResultsScoreboard({
           onClick={() => {
             AudioManager.unlock()
             AudioManager.playSfx('uiClick')
+            clearSocialBattle()
           }}
           className="rounded-xl border-[3px] border-zinc-900 bg-[#ffd166] px-4 py-2.5 text-sm font-black uppercase shadow-[3px_3px_0_#18181b] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
         >
@@ -203,6 +222,7 @@ export function ResultsScoreboard({
           onClick={() => {
             AudioManager.unlock()
             AudioManager.playSfx('uiClick')
+            clearSocialBattle()
           }}
           className="rounded-xl border-[3px] border-zinc-900 bg-white px-4 py-2.5 text-sm font-black uppercase shadow-[3px_3px_0_#18181b] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
         >

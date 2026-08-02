@@ -1,8 +1,8 @@
 import type { EnemyDef } from '@/lib/enemies/types'
 import { FUR, FABRIC, RUBBER, EYE_GLOSS } from '@/lib/enemies/visual-kit'
 
-// Lean, human-scale — the joke is that an ordinary jogger is in this
-// fight at all, so it shouldn't tower like the rest of the roster.
+// Tall, lean human-scale — the NBA joke only lands if the starters visibly
+// tower over an ordinary character in the battle lineup.
 export const athlete = {
   kind: 'athlete',
   label: 'Athlete',
@@ -23,7 +23,9 @@ export const athlete = {
     skirmisher: true,
   },
   visual: {
-    targetHeight: 1.02,
+    // A 1.30-unit silhouette reads as a 205–215 cm starter next to the
+    // battle-rendered 175–190 cm PolyMe baseline.
+    targetHeight: 1.3,
     animMode: 'legs',
     staticParts: [
       {

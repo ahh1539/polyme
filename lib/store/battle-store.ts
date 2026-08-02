@@ -19,6 +19,19 @@ import type { BattleResult } from '@/lib/sim/types'
 
 export type BattleMode = 'auto' | 'hybrid'
 
+export type SocialBattleSetup = {
+  challengeId: string
+  acceptanceId: string
+  mode: 'duel' | 'squad'
+  title: string
+  description: string
+  senderName: string
+  senderConfig: AvatarConfig
+  senderCloneCount: number
+  playerSourceKey: string
+  playerCloneCount: number
+}
+
 type BattlePrefs = {
   scenarioId: string
   arenaId: ArenaId
@@ -35,6 +48,8 @@ type BattleStore = BattlePrefs & {
   lastResult: BattleResult | null
   /** Ephemeral: challenge link was encoded on an older sim version. */
   shareVersionBehind: boolean
+  /** Ephemeral account-backed challenge context for the current battle. */
+  socialBattle: SocialBattleSetup | null
   setScenarioId: (scenarioId: string) => void
   setArenaId: (arenaId: ArenaId) => void
   setCloneCount: (cloneCount: number) => void
@@ -44,6 +59,8 @@ type BattleStore = BattlePrefs & {
   setBattleMode: (battleMode: BattleMode) => void
   setLastResult: (lastResult: BattleResult | null) => void
   setShareVersionBehind: (shareVersionBehind: boolean) => void
+  setSocialBattle: (socialBattle: SocialBattleSetup | null) => void
+  clearSocialBattle: () => void
   setCustomEnemies: (customEnemies: CustomEnemyPick[]) => void
   setCustomEnemyCount: (kind: EnemyKindId, count: number) => void
   toggleCustomEnemy: (kind: EnemyKindId, defaultCount: number) => void
@@ -168,6 +185,7 @@ export const useBattleStore = create<BattleStore>()(
       opponentConfig: null,
       opponentCloneCount: DUEL_SCENARIO.defaultPlayerCount,
       shareVersionBehind: false,
+      socialBattle: null,
 
       setScenarioId: (scenarioId) => {
         if (!getScenario(scenarioId)) return
@@ -234,6 +252,19 @@ export const useBattleStore = create<BattleStore>()(
       },
       setLastResult: (lastResult) => set({ lastResult }),
       setShareVersionBehind: (shareVersionBehind) => set({ shareVersionBehind }),
+      setSocialBattle: (socialBattle) => {
+        if (socialBattle == null) {
+          set({ socialBattle: null })
+          return
+        }
+        set({
+          socialBattle: {
+            ...socialBattle,
+            senderConfig: cloneConfig(socialBattle.senderConfig),
+          },
+        })
+      },
+      clearSocialBattle: () => set({ socialBattle: null }),
       setCustomEnemies: (customEnemies) =>
         set({
           customEnemies: normalizedCustomEnemies(customEnemies, [], true),

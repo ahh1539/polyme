@@ -43,6 +43,7 @@ export default function BattlePage() {
     customEnemies,
     opponentConfig,
     opponentCloneCount,
+    socialBattle,
     shareVersionBehind,
     setLastResult,
   } = useBattleStore()
@@ -139,17 +140,36 @@ export default function BattlePage() {
   const hairStyle = avatar.quick.hairStyle
 
   const enemyCloneLook = useMemo(() => {
-    if (!opponentConfig) return undefined
+    const opponent = socialBattle?.mode === 'duel'
+      ? socialBattle.senderConfig
+      : opponentConfig
+    if (!opponent) return undefined
     return {
-      meshParams: avatarToMeshParams(opponentConfig.quick),
+      meshParams: avatarToMeshParams(opponent.quick),
       colors: {
-        skin: opponentConfig.quick.skinTone,
-        outfit: opponentConfig.quick.outfitColor,
-        hair: opponentConfig.quick.hairColor,
+        skin: opponent.quick.skinTone,
+        outfit: opponent.quick.outfitColor,
+        hair: opponent.quick.hairColor,
       },
-      hairStyle: opponentConfig.quick.hairStyle,
+      hairStyle: opponent.quick.hairStyle,
     }
-  }, [opponentConfig])
+  }, [opponentConfig, socialBattle])
+
+  const playerCloneLooks = useMemo(() => {
+    if (socialBattle?.mode !== 'squad') return undefined
+    const friend = socialBattle.senderConfig
+    return {
+      friend: {
+        meshParams: avatarToMeshParams(friend.quick),
+        colors: {
+          skin: friend.quick.skinTone,
+          outfit: friend.quick.outfitColor,
+          hair: friend.quick.hairColor,
+        },
+        hairStyle: friend.quick.hairStyle,
+      },
+    }
+  }, [socialBattle])
 
   const onEventCue = useCallback((type: EventCue) => {
     if (typeof window !== 'undefined') {
@@ -218,6 +238,7 @@ export default function BattlePage() {
       customEnemies,
       opponentConfig,
       opponentCloneCount,
+      socialBattle,
     })
     if (!options) {
       router.replace('/setup')
@@ -262,6 +283,7 @@ export default function BattlePage() {
     customEnemies,
     opponentConfig,
     opponentCloneCount,
+    socialBattle,
     avatar,
     router,
   ])
@@ -546,6 +568,7 @@ export default function BattlePage() {
       customEnemies,
       opponentConfig,
       opponentCloneCount,
+      socialBattle,
     })
     if (!options) return undefined
     return estimateOdds(
@@ -563,6 +586,7 @@ export default function BattlePage() {
     customEnemies,
     opponentConfig,
     opponentCloneCount,
+    socialBattle,
   ])
 
   const moraleBanner =
@@ -614,11 +638,12 @@ export default function BattlePage() {
         cloneColors={cloneColors}
         hairStyle={hairStyle}
         enemyCloneLook={enemyCloneLook}
+        playerCloneLooks={playerCloneLooks}
         onEventCue={onEventCue}
         onVisualSync={onVisualSync}
       />
       <BattleHUD
-        title={scenario?.title ?? 'Battle'}
+        title={socialBattle?.title ?? scenario?.title ?? 'Battle'}
         playbackSpeed={speed}
         onSpeedChange={setSpeed}
         onSkip={skip}
@@ -634,7 +659,11 @@ export default function BattlePage() {
         firstPerson={firstPerson}
         onToggleFirstPerson={() => setFirstPerson((f) => !f)}
         modeLabel={
-          battleMode === 'auto'
+          socialBattle?.mode === 'squad'
+            ? 'Squad Run'
+            : socialBattle?.mode === 'duel'
+              ? 'Rivalry replay'
+              : battleMode === 'auto'
             ? 'Auto replay'
             : controlling
               ? "You're in control"

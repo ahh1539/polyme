@@ -24,7 +24,7 @@ export type VoxelPart = {
 
 /** Data-driven voxel silhouette for VoxelEnemyMesh. */
 export type EnemyVisual = {
-  /** Raw standing height (world units) for camera framing / lineup. */
+  /** Desired standing height (world units) after blueprint normalization. */
   targetHeight: number
   animMode: EnemyAnimMode
   staticParts: VoxelPart[]

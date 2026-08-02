@@ -9,6 +9,7 @@ import {
   DEFAULT_ENEMY_HEIGHT,
   ENEMY_TARGET_HEIGHT,
   getEnemyVisual,
+  getEnemyVisualScale,
 } from '@/lib/enemies';
 
 export { DEFAULT_ENEMY_HEIGHT, ENEMY_TARGET_HEIGHT };
@@ -129,6 +130,7 @@ export type VoxelMiniFigProps = FromQuick | FromColors;
 const DEFAULT_MESH: MeshParams = {
   bodyType: 'brick',
   build: 'average',
+  heightScale: 1,
   legsY: 1,
   torsoY: 1,
   torsoXZ: 1,
@@ -330,6 +332,10 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
   const pants = shade(outfit, -40);
   const shoe = shade(pants, -24);
   const bodyProfile = BODY_PROFILES[mesh.bodyType ?? 'brick'];
+  const heightScale =
+    Number.isFinite(mesh.heightScale) && (mesh.heightScale ?? 0) > 0
+      ? mesh.heightScale!
+      : 1;
 
   const legH = 0.38 * mesh.legsY;
   const torsoH = 0.42 * mesh.torsoY;
@@ -354,7 +360,7 @@ export function VoxelMiniFig(props: VoxelMiniFigProps) {
   const shoeH = Math.min(0.1, legH * 0.2);
 
   return (
-    <group scale={scale}>
+    <group scale={scale * heightScale}>
       <group ref={root}>
         <group ref={body}>
           {/* Legs */}
@@ -1138,6 +1144,7 @@ export function VoxelEnemyMesh({
 
   const blueprint = getEnemyVisual(kind);
   const mode = blueprint.animMode;
+  const renderScale = getEnemyVisualScale(blueprint);
 
   useFrame((_, dt) => {
     const juice = juiceRef?.current;
@@ -1223,7 +1230,7 @@ export function VoxelEnemyMesh({
   });
 
   return (
-    <group ref={root}>
+    <group ref={root} scale={renderScale}>
       <group ref={body}>
         {blueprint.staticParts.map((p, i) => (
           <mesh key={`s${i}`} position={p.pos} castShadow={castShadow}>

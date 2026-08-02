@@ -51,6 +51,22 @@ When a guest signs in, the local roster is imported once into that account.
 Later saves, renames, edits, and deletes are explicit actions and are scoped to
 the signed-in user. The roster keeps the existing 128-character limit.
 
+## Friends, Rivalries, and Squad Runs
+
+Signed-in players can open `/friends` to create a handle and friend code, add
+friends, send private Rivalry cards, or author Squad Runs with a custom enemy
+roster. Rivalry cards lock the sender's character and clone count while the
+recipient chooses a response character. Squad Runs put both players' clone
+squads on the same side of a deterministic battle. Challenge results are
+replayable and saved as immutable snapshots, so editing a roster entry later
+does not rewrite an old challenge.
+
+The social tables are included in the next Drizzle migration. Apply it with:
+
+```bash
+npm run db:migrate
+```
+
 ## Checks
 
 ```bash

@@ -15,6 +15,27 @@
       "when": 1785554564600,
       "tag": "0001_loving_maximus",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1785615101205,
+      "tag": "0002_right_pixie",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1785622624612,
+      "tag": "0003_wealthy_ego",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1785631799076,
+      "tag": "0004_little_dakota_north",
+      "breakpoints": true
     }
   ]
 }

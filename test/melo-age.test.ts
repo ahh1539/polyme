@@ -68,13 +68,22 @@ describe('MeLO age and height weighting', () => {
     expect(trainedPrime - trainedOlder).toBeGreaterThan(80);
   });
 
-  it('keeps height as a smaller influence than age', () => {
-    const short = scoreAt(30, 140);
-    const tall = scoreAt(30, 210);
+  it('treats taller as a mild absolute combat advantage without rivaling age', () => {
+    const shortCfg = configAt(30, 140);
+    const tallCfg = configAt(30, 210);
+    const shortAttrs = computeCombatAttrs(shortCfg);
+    const tallAttrs = computeCombatAttrs(tallCfg);
+    const short = computeMeLO(shortCfg).score;
+    const tall = computeMeLO(tallCfg).score;
     const ageGap = scoreAt(30) - scoreAt(100);
 
+    expect(tallAttrs.power).toBeGreaterThan(shortAttrs.power);
+    expect(tallAttrs.speed).toBeGreaterThan(shortAttrs.speed);
+    expect(tallAttrs.crit).toBeGreaterThan(shortAttrs.crit);
+
     expect(tall).toBeGreaterThan(short);
-    expect(tall - short).toBeLessThanOrEqual(5);
+    // Full 140–210 cm swing should stay a few MeLO points, far below age.
+    expect(tall - short).toBeLessThanOrEqual(8);
     expect(ageGap).toBeGreaterThan(tall - short);
   });
 });
